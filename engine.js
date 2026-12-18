@@ -1,17 +1,17 @@
 'use strict'
 const knot = 1852 / 3600
 const settings = {
-  rpm: ['Motor i gang fra (RPM)', 300, 1],
-  start: ['Startfart (kn)', 1.5, 0.1],
-  seconds: ['Tid over startfart (s)', 30, 1],
-  displacement: ['Alternativ start med motor (m)', 100, 20],
-  stop: ['Stoppfart (kn)', 0.5, 0],
-  radius: ['Stoppradius (m)', 50, 5],
-  offMinutes: ['Ventetid med stoppet motor (min)', 15, 1],
-  onMinutes: ['Ventetid med motor eller ukjent turtall (min)', 30, 1],
-  timeout: ['Gyldighet for sensorer (s)', 10, 2],
-  maxSpeed: ['Høyeste plausible fart (kn)', 45, 3],
-  history: ['Forhistorikk med motor (s)', 180, 0, 600]
+  rpm: ['Engine running threshold (RPM)', 300, 1],
+  start: ['Start speed (kn)', 1.5, 0.1],
+  seconds: ['Time above start speed (s)', 30, 1],
+  displacement: ['Alternative departure distance with engine running (m)', 100, 20],
+  stop: ['Stop speed (kn)', 0.5, 0],
+  radius: ['Stop radius (m)', 50, 5],
+  offMinutes: ['Stop delay with engine off (min)', 15, 1],
+  onMinutes: ['Stop delay with running engine or unknown RPM (min)', 30, 1],
+  timeout: ['Sensor timeout (s)', 10, 2],
+  maxSpeed: ['Maximum plausible speed (kn)', 45, 3],
+  history: ['Engine pre-roll (s)', 180, 0, 600]
 }
 const defaults = Object.fromEntries(Object.entries(settings).map(([k,v])=>[k,v[1]]))
 function metres(a,b) {
@@ -178,7 +178,7 @@ class Computer {
     } else if(this.trip && ['hold','resume'].includes(action)) {
       this.hold=action==='hold'
       this.still=null
-    } else throw Error('Ugyldig kommando for gjeldende turstatus')
+    } else throw Error('Invalid command for current trip state')
   }
   report(t) {
     const a=this.trip || this.last || empty(t)

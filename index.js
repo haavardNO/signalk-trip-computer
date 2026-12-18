@@ -4,8 +4,8 @@ const path=require('node:path')
 const {Computer,settings}=require('./engine')
 const now=()=>Date.now()/1000
 const properties={
-  parallel:{type:'boolean',title:'Parallelltest – bruk navigation.tripComputerTest',default:true},
-  engine:{type:'string',title:'Motor under propulsion',default:'port',pattern:'^[a-zA-Z0-9_-]+$'}
+  parallel:{type:'boolean',title:'Parallel test mode – publish to navigation.tripComputerTest',default:true},
+  engine:{type:'string',title:'Engine ID under propulsion',default:'port',pattern:'^[a-zA-Z0-9_-]+$'}
 }
 for(const [key,[title,value,minimum,maximum]] of Object.entries(settings))
   properties[key]={type:'number',title,default:value,minimum,...(maximum==null?{}:{maximum})}
@@ -14,7 +14,7 @@ module.exports=app=>{
   let computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
-    description:'Automatisk turregistrering med GPS og motordata',
+    description:'Beta · Automatic trip detection using GPS and engine data',
     schema:{type:'object',properties}
   }
   function save(t) {
@@ -41,7 +41,7 @@ module.exports=app=>{
     const after=computer.report(t)
     const change=action || before.active!==after.active || before.state!==after.state
     if(change || t-lastSave>=10) {
-      try { save(t) } catch(e) { app.setPluginError('Lagring feilet: '+e.message) }
+      try { save(t) } catch(e) { app.setPluginError('Could not save trip: '+e.message) }
     }
     if(change || t-lastPublish>=10) publish(t)
   }
@@ -51,9 +51,9 @@ module.exports=app=>{
     for(const [k,p] of Object.entries(properties)) {
       if(typeof opt[k]!==p.type || (p.type==='number' && (!Number.isFinite(opt[k]) ||
         opt[k]<p.minimum || opt[k]>p.maximum)) || (p.pattern && !new RegExp(p.pattern).test(opt[k])))
-        throw Error('Ugyldig innstilling: '+k)
+        throw Error('Invalid setting: '+k)
     }
-    if(opt.stop>=opt.start || opt.start>=opt.maxSpeed) throw Error('Sjekk fartsgrensene')
+    if(opt.stop>=opt.start || opt.start>=opt.maxSpeed) throw Error('Check speed thresholds')
     prefix=opt.parallel?'navigation.tripComputerTest':'navigation.tripComputer'
     const motor='propulsion.'+opt.engine+'.'
     const paths=new Map([['navigation.position','pos'],['navigation.speedOverGround','speed'],
@@ -86,7 +86,7 @@ module.exports=app=>{
       })
       update()
       timer=setInterval(()=>update(),1000)
-      app.setPluginStatus('Publiserer til '+prefix)
+      app.setPluginStatus('Publishing to '+prefix)
     } catch(e) { plugin.stop(); throw e }
   }
   plugin.stop=()=>{

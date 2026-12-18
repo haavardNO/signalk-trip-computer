@@ -5,7 +5,7 @@ const {Computer,metres}=require('./engine')
 const point=m=>({latitude:60+m/111195,longitude:5})
 const run=(c,from,to,f)=>{for(let t=from;t<=to;t++) c.input(t,f(t))}
 const boat=(x=0,speed=0,rpm=10)=>({pos:point(x),speed,rpm,fuel:0.01/3600,load:0.4})
-test('Ingen tur ved oppvarming, starter etter 30 s og tar med tre minutter',()=>{
+test('Warm-up, sustained departure and three-minute pre-roll',()=>{
   const c=new Computer()
   run(c,0,600,()=>boat())
   assert.equal(c.report(600).active,false)
@@ -16,7 +16,7 @@ test('Ingen tur ved oppvarming, starter etter 30 s og tar med tre minutter',()=>
   assert.ok(Math.abs(c.trip.distance-60)<1)
   assert.equal(c.trip.runningTime,180)
 })
-test('Sakte avgang, fiskestopp, gjenopptak og avslutning med låst resultat',()=>{
+test('Slow departure, fishing stop, resume and frozen totals',()=>{
   const c=new Computer()
   run(c,0,201,t=>boat(t/2,0.5))
   assert.ok(c.trip)
@@ -30,7 +30,7 @@ test('Sakte avgang, fiskestopp, gjenopptak og avslutning med låst resultat',()=
   c.input(1803,boat(104,1))
   assert.equal(JSON.stringify(c.last),result)
 })
-test('Fart uten motor, GPS-hopp, stabil posisjon og bortfall',()=>{
+test('Speed without RPM, GPS jump and signal loss',()=>{
   const c=new Computer()
   run(c,0,100,t=>({pos:point(t===50?5000:t*3),speed:3}))
   assert.ok(Math.abs(c.trip.distance-300)<5)
@@ -41,7 +41,7 @@ test('Fart uten motor, GPS-hopp, stabil posisjon og bortfall',()=>{
   run(c,122,2110,()=>({speed:0}))
   assert.ok(c.trip)
 })
-test('Ingen gamle motorverdier ved fortsatt GPS, tidsvektet turtall og last',()=>{
+test('Sensor expiry and time-weighted engine readings',()=>{
   const c=new Computer({timeout:60})
   c.command(0,'start')
   c.input(0,boat())
@@ -55,7 +55,7 @@ test('Ingen gamle motorverdier ved fortsatt GPS, tidsvektet turtall og last',()=
   assert.ok(Math.abs(r.fuelUsed-0.01/60)<1e-10)
   assert.equal(r.currentFuelRate,null)
 })
-test('Hold, omstart uten falsk stopp, manuell slutt',()=>{
+test('Hold through restart and manual stop',()=>{
   let c=new Computer()
   c.command(1,'start')
   c.command(2,'hold')
@@ -68,10 +68,10 @@ test('Hold, omstart uten falsk stopp, manuell slutt',()=>{
   run(c,2003,2050,t=>boat((t-2003)*2,2))
   assert.equal(c.report(2050).active,false)
 })
-test('Avstand over datolinjen',()=>{
+test('Crossing the date line',()=>{
   assert.ok(Math.abs(metres({latitude:0,longitude:179.999},{latitude:0,longitude:-179.999})-222.39)<0.1)
 })
-test('Signal K-abonnement, teststi, Loggbok, lagring og restart',t=>{
+test('Signal K subscription, parallel mode, Loggbok and restart',t=>{
   const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'trip-test-'))
   let emit,values,unsub=0
   const plugin=require('./index')({getDataDirPath:()=>dir,
