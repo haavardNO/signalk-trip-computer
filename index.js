@@ -59,6 +59,7 @@ module.exports=app=>{
         opt[k]<p.minimum || opt[k]>p.maximum)) || (p.pattern && !new RegExp(p.pattern).test(opt[k])))
         throw Error('Invalid setting: '+k)
     }
+    if(opt.idleRPM<opt.rpm) throw Error('Idle limit must be at least the engine running threshold')
     if(opt.maxRPM<=opt.rpm || (opt.twin && opt.secondMaxRPM && opt.secondMaxRPM<=opt.rpm))
       throw Error('Maximum RPM must exceed the engine running threshold')
     if(opt.twin && opt.secondMaxLPH && opt.secondMaxLPH<0.1)

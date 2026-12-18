@@ -1,6 +1,9 @@
 'use strict'
 const knot = 1852 / 3600
 const settings = {
+  planingKnots: ['Estimated planing threshold (kn, 0 disables)', 12, 0, 100],
+  idleRPM: ['Idle upper limit (RPM)', 900, 1, 12000],
+  dieselPrice: ['Diesel price (NOK/L, 0 disables costs)', 0, 0, 10000],
   maxRPM: ['Theoretical maximum engine speed (RPM)', 3800, 1, 12000],
   maxLPH: ['Theoretical maximum fuel flow per engine (L/h)', 65, 0.1, 100000],
   secondMaxRPM: ['Second engine maximum RPM (0 = same as first)', 0, 0, 12000],
@@ -46,6 +49,12 @@ function trimBins(stats,base) {
   for(const [key,values] of Object.entries(stats.bins||{}))
     stats.bins[key]=values.map((v,i)=>Math.max(0,v-(base?.bins?.[key]?.[i]??0)))
 }
+// Each pending one-second history bucket owns its peaks. Discarding old
+// buckets excludes warm-up peaks without losing short bursts between samples.
+function mergePeaks(target,source) {
+  for(const [key,value] of Object.entries(source||{}))
+    if(value!=null) target[key]=Math.max(target[key]??0,value)
+}
 function snapshot(a) {
   const copy=structuredClone(a)
   // Do not carry a warm-up baseline into a later pre-roll window.
@@ -75,6 +84,25 @@ class Computer {
     const m=this.s[key]
     return m && t-m.t<=this.c.timeout ? m.v : null
   }
+  begin(t) {
+    const {planingKnots,idleRPM,dieselPrice,rpm}=this.c
+    return {...empty(t),limits:{planingKnots,idleRPM,dieselPrice,rpm},
+      planingTime:0,speedTime:0,idleTime:0,rpmTime:0,peaks:{}}
+  }
+  capture(a,t) {
+    if(!a.limits) return
+    const read=k=>this.read(k,t)
+    const peaks={speed:read('speed'),rpm:read('rpm'),load:read('load'),fuel:read('fuel')}
+    if(this.c.twin) {
+      Object.assign(peaks,{rpm2:read('rpm2'),load2:read('load2'),fuel2:read('fuel2')})
+      if(peaks.fuel!=null && peaks.fuel2!=null) peaks.total=peaks.fuel+peaks.fuel2
+    } else peaks.total=peaks.fuel
+    if(this.trip) mergePeaks(a.peaks,peaks)
+    else {
+      mergePeaks(this.history.at(-1).peaks??={},peaks)
+      if(this.departure) mergePeaks(this.departure.peaks??={},peaks)
+    }
+  }
   advance(t) {
     if(this.time==null) this.time=t
     if(t-this.time>this.c.timeout) {
@@ -86,6 +114,18 @@ class Computer {
     const a=this.trip || this.pending
     if(!a) return
     const duration=k=>Math.max(0,Math.min(t,(this.s[k]?.t ?? -Infinity)+this.c.timeout)-from)
+    if(a.limits) {
+      const {planingKnots,idleRPM,rpm}=a.limits
+      a.speedTime+=duration('speed')
+      if(planingKnots && this.read('speed',from)>=planingKnots*knot)
+        a.planingTime+=duration('speed')
+      // Count vessel idle time once, only while all configured RPMs are
+      // known and the fastest running engine is within the idle band.
+      const known=this.c.twin?Math.min(duration('rpm'),duration('rpm2')):duration('rpm')
+      const fastest=Math.max(this.read('rpm',from),this.c.twin?this.read('rpm2',from):0)*60
+      a.rpmTime+=known
+      if(fastest>=rpm && fastest<=idleRPM) a.idleTime+=known
+    }
     const integrate=(stats,suffix)=>{
       const rpm=this.read('rpm'+suffix,from)
       const load=this.read('load'+suffix,from)
@@ -193,7 +233,7 @@ class Computer {
         this.resetPending()
         return
       }
-      this.pending ??= empty(t)
+      this.pending ??= this.begin(t)
       this.trackSoc(this.pending,t)
       // Capture a reading that arrives shortly after a possible pre-roll boundary.
       if(this.pending.socAt===t) {
@@ -214,6 +254,7 @@ class Computer {
     this.sample(t)
     const a=this.trip || this.pending
     if(c.twin && this.read('rpm2',t)!=null) a.secondSeen=true
+    this.capture(a,t)
     if(speed!=null) a.maximumSpeed=Math.max(a.maximumSpeed,speed)
     if(fix) {
       this.unconfirmed=0
@@ -231,7 +272,10 @@ class Computer {
         (motor && fix && this.origin && metres(this.origin,fix)>=c.displacement)) {
         const first=this.departure && this.departure.t<this.history[0].t ?
           this.departure : this.history[0]
-        for(const k of [...counters,'distance','fallbackDistance'])
+        if(first===this.departure) mergePeaks(a.peaks,first.peaks)
+        else for(const item of this.history) mergePeaks(a.peaks,item.peaks)
+        a.maximumSpeed=a.peaks.speed??0
+        for(const k of [...counters,'distance','fallbackDistance','speedTime','planingTime','rpmTime','idleTime'])
           a[k]-=first.a[k]
         trimBins(a,first.a)
         if(c.twin) {
@@ -277,7 +321,8 @@ class Computer {
     this.advance(t)
     if(action==='start' && !this.trip) {
       this.resetPending()
-      this.trip=empty(t)
+      this.trip=this.begin(t)
+      this.capture(this.trip,t)
       this.trackSoc(this.trip,t)
       this.sample(t)
       this.known=true
@@ -294,6 +339,20 @@ class Computer {
     const report=this.report(t,lastOnly)
     if(!report) return null
     const trip=lastOnly?this.last:this.trip||this.last
+    const scaled=(v,f)=>v==null?null:v*f
+    const limits=trip?.limits
+    const sameBank=trip?.bank===this.c.battery
+    const cost=limits?.dieselPrice && report.fuelUsed!=null?report.fuelUsed*1000*limits.dieselPrice:null
+    report.details={
+      limits, cost, costPerNM:cost==null?null:ratio(cost*1852,report.distance),
+      peakLPH:scaled(trip?.peaks?.total,3600000),
+      socStart:sameBank?scaled(trip.socStart,100):null,
+      socLatest:sameBank && (trip.endTime!=null || t-trip.socAt<=60)?scaled(trip.socLatest,100):null,
+      planingTime:limits?.planingKnots && trip.speedTime?trip.planingTime:null,
+      idleTime:trip?.rpmTime?trip.idleTime:null,
+      speedCoverage:limits?scaled(ratio(trip.speedTime,report.tripTime),100):null,
+      rpmCoverage:limits?scaled(ratio(trip.rpmTime,report.tripTime),100):null
+    }
     const secondId=this.c.secondEngine||'starboard'
     const seen=trip?.secondSeen || trip?.second?.runningTime>0 ||
       (!lastOnly && this.detectedSecond)
@@ -304,6 +363,10 @@ class Computer {
       engine.maxRPM=(second && this.c.secondMaxRPM)||this.c.maxRPM
       engine.maxLPH=(second && this.c.secondMaxLPH)||this.c.maxLPH
       engine.bins=stats?.bins||{}
+      const suffix=second?'2':''
+      engine.peakRPM=scaled(trip?.peaks?.['rpm'+suffix],60)
+      engine.peakLoadPercent=scaled(trip?.peaks?.['load'+suffix],100)
+      engine.peakLPH=scaled(trip?.peaks?.['fuel'+suffix],3600000)
     }
     report.bands=bands
     report.samples=trip?.samples||[]

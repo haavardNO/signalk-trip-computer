@@ -2,16 +2,28 @@
 
 # Signal K Trip Computer
 
-**0.2.1 · Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.3.0 · Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.2.1.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.3.0.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
 
 This beta has not been sea-trialled. Check measurements against independent instruments. Fuel totals are estimates and may be incomplete when sensors drop out.
+
+## Split screen and Trip data
+
+At browser widths up to 600 CSS pixels, Overview combines speed and diesel gauges with up to 30 minutes of engine load, fuel flow and RPM traces. Open Charts for the whole trip. Trip data shows one or two columns depending on available width. Select Last trip inside Trip data to review a completed trip while underway.
+
+Set the following values in Server → Plugin Config before departure. The trip retains its settings across restarts.
+
+- Estimated planing threshold defaults to 12 kn. Set it to 0 to disable. This estimate uses valid speed over ground at or above the threshold. The share divides measured planing time by total elapsed trip time, including stops and missing data.
+- Idle upper limit defaults to 900 RPM. The fastest engine must be between the running threshold (default 300 RPM) and this upper limit, inclusive. Both RPM readings must be fresh on twin installations. Idling in gear can count. Speed and RPM coverage indicate how much of the trip had valid data.
+- Diesel price in NOK per litre defaults to 0, which hides the cost values. Estimated cost uses recorded litres. Missing fuel data can make the estimate too low. Cost per nautical mile requires positive distance.
+
+Peaks use fresh readings before chart downsampling. Twin total peak flow uses simultaneous readings. SOC is net change in percentage points. New statistics are available for trips started on 0.3.0 or later. Missing measurements appear as a dash. Dashboard-only fields live in the dashboard response under `details` and per-engine `peakRPM`, `peakLoadPercent` and `peakLPH`. The Loggbok paths are unchanged.
 
 ## Battery bank SOC change
 
