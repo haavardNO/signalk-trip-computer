@@ -6,6 +6,7 @@ const {formatted,flatten}=require('./display')
 const now=()=>Date.now()/1000
 const properties={
   parallel:{type:'boolean',title:'Parallel test mode – publish to navigation.tripComputerTest',default:true},
+  battery:{type:'string',title:'Battery bank ID under electrical.batteries (blank disables SOC)',default:'fomleMonitor',pattern:'^[a-zA-Z0-9_-]*$'},
   engineCount:{type:'integer',title:'Number of engines',enum:[1,2],default:1},
   secondEngine:{type:'string',title:'Second engine ID under propulsion',default:'starboard',pattern:'^[a-zA-Z0-9]+$'},
   engine:{type:'string',title:'First engine ID under propulsion (match the existing Signal K path)',default:'port',pattern:'^[a-zA-Z0-9]+$'}
@@ -77,6 +78,7 @@ module.exports=app=>{
       paths.set(second+'engineLoad','load2')
       paths.set(second+'load','legacyLoad2')
     }
+    if(opt.battery) paths.set('electrical.batteries.'+opt.battery+'.capacity.stateOfCharge','soc')
     const dir=app.getDataDirPath()
     fs.mkdirSync(dir,{recursive:true})
     const mode=opt.twin?'.'+opt.engine+'.'+opt.secondEngine:''

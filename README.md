@@ -2,16 +2,22 @@
 
 # Signal K Trip Computer
 
-**0.2.0 · Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.2.1 · Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.2.0.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.2.1.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
 
 This beta has not been sea-trialled. Check measurements against independent instruments. Fuel totals are estimates and may be incomplete when sensors drop out.
+
+## Battery bank SOC change
+
+Choose **Battery bank ID** in Plugin Config. The default is `fomleMonitor`. Set the ID to the actual bank under `electrical.batteries`, or leave it blank to disable this feature. The input is `electrical.batteries.<id>.capacity.stateOfCharge` (0–1).
+
+The dashboard shows net change from trip start in percentage points (pp). From 60% to 73% is +13 pp. Discharge reduces the result. The plugin publishes `socChange` as a signed ratio and `display.socChangePercentagePoints` in points under the selected trip prefix. It uses a reading up to 60 seconds old at departure or the first valid reading within the next minute. Without a baseline, or if live SOC is older than 60 seconds, the value is unavailable. A completed trip retains the last measured change even if the battery monitor stopped sending before automatic closure. Change banks between trips.
 
 ## Instrument scales
 

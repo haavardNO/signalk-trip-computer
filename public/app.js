@@ -160,7 +160,7 @@ function sample() {
     currentLitresPerNM:rate/12.4,fuelUsedLitres:used,runningTime:'02:12:40',averageRPM:rpm-270,averageLoadPercent:load-9,
     averageLitresPerHour:used/2.25,averageLitresPerNM:used/24.8}})
   const live={state:'active',active:true,startTime:Date.now()-8100000,tripTime:8100,fuelCoverage:1,
-    display:{currentSpeedKnots:12.4,currentLitresPerHour:22.6,currentLitresPerNM:22.6/12.4,distanceNM:24.8,tripTime:'02:15:00',
+    display:{socChangePercentagePoints:12.8,currentSpeedKnots:12.4,currentLitresPerHour:22.6,currentLitresPerNM:22.6/12.4,distanceNM:24.8,tripTime:'02:15:00',
       averageSpeedKnots:11.02,averageLitresPerHour:19.2,averageLitresPerNM:1.74,maximumSpeedKnots:21.5,
       fuelUsedLitres:43.2,runningTime:'02:12:40',fuelCoveragePercent:100},
     engines:{port:engine(2160,54,11.1,21.2),starboard:engine(2200,56,11.5,22)}}
@@ -223,6 +223,8 @@ function render() {
   $('note').textContent=demo?tr('Sample data · no connection to the boat','Eksempeldata · ingen forbindelse til båten'):''
   if(!r) return
   const d=r.display, lph=no?'l/t':'L/h', per=no?'l/nm':'L/nm'
+  const soc=d.socChangePercentagePoints
+  const battery=soc==null?'':`<div class="metric battery"><span>${tr('SOC change','Endring i SOC')}</span><b style="color:${soc<0?'var(--gold)':'var(--green)'}">${soc>0?'+':''}${fmt(soc)} pp</b></div>`
   const rate=avg?'averageLitresPerHour':'currentLitresPerHour'
   const economy=avg?'averageLitresPerNM':'currentLitresPerNM'
   const label=avg?tr('Average','Snitt'):tr('Now','Nå')
@@ -230,7 +232,7 @@ function render() {
     `<div class="readout"><div><small>${tr('Distance','Distanse')}</small><div class="distance">${fmt(d.distanceNM,2)} <em>nm</em></div></div>
     <div><small>${tr('Trip time','Turtid')}</small><div class="elapsed">${d.tripTime}</div></div>
     <div class="metric"><span>${tr('Fuel used','Diesel brukt')}</span><b>${fmt(d.fuelUsedLitres)} L</b></div>
-    <div class="metric"><span>${tr('Economy','Forbruk')}</span><b>${fmt(d[economy],2)} ${per}</b></div></div>`+
+    <div class="metric"><span>${tr('Economy','Forbruk')}</span><b>${fmt(d[economy],2)} ${per}</b></div>${battery}</div>`+
     gauge(avg?tr('Avg fuel','Snitt totalt'):tr('Fuel flow','Diesel'),d[rate],lph,'var(--gold)',Object.values(r.engines).reduce((sum,m)=>sum+(m.maxLPH||65),0),true)
   const cell=(title,v,cls='')=>`<div><small>${title}</small><b class="${cls}">${v}</b></div>`
   const meter=(label,value,limit,digits,cls='')=>{

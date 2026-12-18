@@ -139,3 +139,4 @@ h3 span{font-weight:600;color:var(--accent);font-size:.82em}
 .meter span{background:var(--violet)}
 .fuel .meter span{background:var(--gold)}
 .exceeded{color:var(--red)}.exceeded .meter span{background:var(--red)}
+@media(max-width:740px),(orientation:portrait){.battery{grid-column:1/-1;flex-direction:row;justify-content:center;gap:1em}}

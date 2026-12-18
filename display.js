@@ -2,6 +2,7 @@
 
 // Only this view is converted. Machine-readable values retain Signal K units.
 const fields={
+  socChange:['socChangePercentagePoints',100,1],
   currentSpeed:['currentSpeedKnots',3600/1852],
   averageSpeed:['averageSpeedKnots',3600/1852],
   maximumSpeed:['maximumSpeedKnots',3600/1852],

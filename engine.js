@@ -47,7 +47,10 @@ function trimBins(stats,base) {
     stats.bins[key]=values.map((v,i)=>Math.max(0,v-(base?.bins?.[key]?.[i]??0)))
 }
 function snapshot(a) {
-  return structuredClone(a)
+  const copy=structuredClone(a)
+  // Do not carry a warm-up baseline into a later pre-roll window.
+  delete copy.socStart
+  return copy
 }
 function motorStats(a,rpm,load,fuel,elapsed) {
   return {currentRevolutions:rpm,currentLoad:load,currentFuelRate:fuel,
@@ -57,7 +60,7 @@ function motorStats(a,rpm,load,fuel,elapsed) {
 }
 class Computer {
   constructor(options={}, saved={}) {
-    this.c={...defaults,...options}
+    this.c={battery:'fomleMonitor',...defaults,...options}
     this.s={}
     this.trip=saved.trip || null
     this.last=saved.last || null
@@ -148,12 +151,21 @@ class Computer {
       trip.step=step*2
     }
   }
+  trackSoc(a,t) {
+    if(!this.c.battery || (a.bank && a.bank!==this.c.battery)) return
+    const sample=this.s.soc
+    if(!sample || t-sample.t>60) return
+    a.bank=this.c.battery
+    a.socLatest=sample.v
+    a.socAt=sample.t
+    if(a.socStart==null && sample.t<=a.startTime+60) a.socStart=sample.v
+  }
   input(t, values={}) {
     this.advance(t)
     const c=this.c
     for(const [key,v] of Object.entries(values)) {
       if(key==='pos') continue
-      const max={speed:c.maxSpeed*knot,rpm:200,load:1,fuel:Infinity,rpm2:200,load2:1,fuel2:Infinity}[key]
+      const max={soc:1,speed:c.maxSpeed*knot,rpm:200,load:1,fuel:Infinity,rpm2:200,load2:1,fuel2:Infinity}[key]
       if(Number.isFinite(v) && v>=0 && v<=max) this.s[key]={v,t}
       else delete this.s[key]
     }
@@ -182,6 +194,13 @@ class Computer {
         return
       }
       this.pending ??= empty(t)
+      this.trackSoc(this.pending,t)
+      // Capture a reading that arrives shortly after a possible pre-roll boundary.
+      if(this.pending.socAt===t) {
+        for(const item of [this.departure,...this.history]) {
+          if(item && item.a.socStart==null && t-item.t<=60) item.a.socStart=this.pending.socLatest
+        }
+      }
       if(pos) this.origin ??= pos
       if(speed>c.stop*knot) this.departure ??= {t,a:snapshot(this.pending)}
       else if(speed!=null && !this.fast) this.departure=null
@@ -191,6 +210,7 @@ class Computer {
       while(this.history.length>1 && this.history[1].t<=t-c.history) this.history.shift()
 
     }
+    if(this.trip) this.trackSoc(this.trip,t)
     this.sample(t)
     const a=this.trip || this.pending
     if(c.twin && this.read('rpm2',t)!=null) a.secondSeen=true
@@ -222,6 +242,9 @@ class Computer {
             a[k]=(a[k]??0)-(first.a[k]??0)
         }
         a.startTime=first.t
+        a.socStart=first.a.socAt!=null && first.t-first.a.socAt<=60 ?
+          first.a.socLatest:first.a.socStart
+        this.trackSoc(a,t)
         a.samples=this.preSamples.filter(row=>row[0]>=first.t)
         this.preSamples=[]
         this.trip=a
@@ -255,6 +278,7 @@ class Computer {
     if(action==='start' && !this.trip) {
       this.resetPending()
       this.trip=empty(t)
+      this.trackSoc(this.trip,t)
       this.sample(t)
       this.known=true
       this.blocked=false
@@ -315,7 +339,10 @@ class Computer {
         averageFuelRate:ratio(a.bothFuel,a.bothFuelTime)}
     }
     const {currentFuelRate,fuelUsed}=totals
-    return {...totals,engines,active:lastOnly?false:this.known ? !!this.trip : null,
+    const validSoc=a.bank===this.c.battery && a.socStart!=null && a.socLatest!=null
+    const socChange=validSoc && (a.endTime!=null || t-a.socAt<=60) ?
+      Number((a.socLatest-a.socStart).toFixed(8)):null
+    return {...totals,engines,socChange,active:lastOnly?false:this.known ? !!this.trip : null,
       state:lastOnly?'finished':this.trip ? (this.hold?'held':this.still?'paused':'active') :
         this.pending?'ready':this.last?'finished':'idle',
       startTime:this.trip || this.last ? Math.round(a.startTime*1000):null,endTime:a.endTime==null?null:a.endTime*1000,
