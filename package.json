@@ -1,0 +1,24 @@
+{
+  "name": "signalk-trip-computer",
+  "version": "0.1.0",
+  "description": "Trip detection, GPS distance and engine statistics for Signal K",
+  "keywords": [
+    "signalk-node-server-plugin"
+  ],
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haavardNO/signalk-trip-computer.git"
+  },
+  "files": [
+    "index.js",
+    "engine.js"
+  ]
+}
