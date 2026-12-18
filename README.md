@@ -2,20 +2,58 @@
 
 # Signal K Trip Computer
 
-**0.1.0 · Beta** — A local, single-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.2.0 · Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.1.0.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.2.0.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
-3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. The plugin publishes data for existing dashboards such as KIP. It has no separate web app.
+3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
 
 This beta has not been sea-trialled. Check measurements against independent instruments. Fuel totals are estimates and may be incomplete when sensors drop out.
 
+## Instrument scales
+
+Under **Server → Plugin Config → Signal K Trip Computer**, set **Theoretical maximum engine speed (RPM)** and **Theoretical maximum fuel flow per engine (L/h)** to match your engine. Defaults of 3,800 RPM and 65 L/h are example scales. For twin installations, leave the second limits at zero to reuse the first engine’s values or enter separate ratings.
+
+The RPM and flow bars use each engine’s limits. The boat fuel gauge uses their sum. Time charts share the larger individual scale and expand for higher readings. The gauge stops at full scale and highlights over-range numbers in red. These settings do not filter measurements or change trip totals, load readings or distribution bands.
+
+## Tablet dashboard
+
+The bundled web app polls the local plugin every two seconds. Use the NO/EN, day/night and fullscreen controls. The overview shows boat speed, total fuel flow, elapsed time and distance. Each configured engine has its own RPM, load, L/h, L/nm, litres and running time. Per-engine economy uses the same boat distance and speed for both engines. Totals use unrounded measurements.
+
+**Keep trip open** disables automatic stopping until you resume it. Manual start and end require confirmation. **Last trip** shows the previous completed trip with averages, including while a new trip is running. Time stamps use the tablet's clock zone. Missing readings appear as dashes. If disconnected, verify the plugin is enabled and sign in to Signal K on the same origin.
+
+**Charts → Over time** plots engine load, fuel flow and RPM on the same elapsed-time axis. Tap to inspect all three values. Samples are saved locally every 10 seconds and at trip end. After 3,600 points the interval doubles, retaining alternate points. Gaps indicate missing data. No time series can be reconstructed for trips saved before this feature.
+
+**Charts → Distribution** shows per-engine time distributions for load (%), fuel flow (L/h) and engine speed (RPM). Choose percentage or elapsed time and switch between current and last trip. Time counts only while the engine is running and the relevant reading is fresh. Each chart uses its own measured time as denominator. Boundaries belong to the higher band, with 100% included in the final load band. Saved trips from older versions have no historical samples.
+
+Append `?demo` for sample data with one engine or `?demo&twin` for two. The demo selector only changes the preview. Opening public/index.html from disk also runs the isolated demo. Demo mode cannot control a trip.
+
+## Readable values and twin engines
+
+In Data Browser, filter on `tripComputerTest.display` (or `tripComputer.display` in production). Numeric fields include their units in their names. Original machine-readable SI paths are unchanged.
+
+| Display fields | Units |
+| --- | --- |
+| currentSpeedKnots, averageSpeedKnots, maximumSpeedKnots | knots |
+| distanceNM, fallbackDistanceNM | nautical miles |
+| currentLitresPerHour, averageLitresPerHour | L/h |
+| currentLitresPerNM, averageLitresPerNM, fuelUsedLitres | L/nm, L/nm, L |
+| currentRPM, averageRPM, currentLoadPercent, averageLoadPercent, fuelCoveragePercent | RPM or percent |
+| tripTime, runningTime | HH:MM:SS, hours can exceed 24 |
+| startTime, endTime | ISO 8601 UTC |
+
+One engine is the default. Use the alphanumeric identifier already present under `propulsion`, e.g. `port` or `main`. A single engine appears as Engine regardless of ID. The plugin-specific `navigation.tripComputer` paths are extensions, not standard Signal K paths. For two, set **Number of engines** to **2** in Plugin Config and set distinct engine IDs matching the keys under `propulsion`, usually `port` and `starboard`. Change engines between trips. The dashboard shows the second row once RPM data has confirmed the second engine. Temporary sensor loss leaves the row visible with missing values. Twin configurations use a separate state file per ordered ID pair. Existing single-engine saves are retained.
+
+- For Loggbok, read `navigation.tripComputer.engines.port` and `navigation.tripComputer.engines.starboard` (substitute configured IDs). Each publishes numeric currentRevolutions, averageRevolutions, currentLoad, averageLoad, runningTime, fuelUsed, fuelCoverage, currentFuelRate and averageFuelRate in the original units below, plus its own display subtree. Trip runningTime is not the lifetime engine counter. No propulsion paths are overwritten.
+- Top-level RPM and load describe the primary engine. Either engine can trigger departure. Running time counts seconds with at least one engine running, once. The short stop delay requires both engines to report stopped.
+- Top-level fuelUsed sums measured volumes. Do not add it to individual readings. Current total flow and economy are null if either flow is missing. Average flow and coverage use the time when both sensors were fresh. Total litres and trip economy may be understated when coverage is below 100%. A stopped engine should report zero flow and zero RPM.
+
 ## Inputs and trip rules
 
-Supply regular updates on the vessel's own context. Use `navigation.position` and `navigation.speedOverGround` (m/s). For the selected engine supply `propulsion.port.revolutions` (revolutions/s), `propulsion.port.fuel.rate` (m³/s) and `propulsion.port.load` (0–1). Select the preferred source in Signal K. Default sensor timeout is 10 seconds.
+Supply regular updates on the vessel's own context. Use `navigation.position` and `navigation.speedOverGround` (m/s). For the selected engine supply `propulsion.port.revolutions` (revolutions/s), `propulsion.port.fuel.rate` (m³/s) and `propulsion.port.engineLoad` (0–1, legacy `load` accepted if the standard reading is absent or stale). Select the preferred source in Signal K. Default sensor timeout is 10 seconds.
 
 - **Departure** — At least 1.5 knots for 30 seconds, or 100 m displacement with engine speed at or above 300 RPM. Includes up to three minutes of engine pre-roll. Continuous slow departures can extend further back.
 - **Stop** — At or below 0.5 knots within a 50 m radius, the trip stays active for 15 minutes with confirmed engine stop, or 30 minutes with running engine or unknown RPM. This time counts towards trip duration. Automatic closure requires fresh position and speed.

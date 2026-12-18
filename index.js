@@ -2,10 +2,13 @@
 const fs=require('node:fs')
 const path=require('node:path')
 const {Computer,settings}=require('./engine')
+const {formatted,flatten}=require('./display')
 const now=()=>Date.now()/1000
 const properties={
   parallel:{type:'boolean',title:'Parallel test mode – publish to navigation.tripComputerTest',default:true},
-  engine:{type:'string',title:'Engine ID under propulsion',default:'port',pattern:'^[a-zA-Z0-9_-]+$'}
+  engineCount:{type:'integer',title:'Number of engines',enum:[1,2],default:1},
+  secondEngine:{type:'string',title:'Second engine ID under propulsion',default:'starboard',pattern:'^[a-zA-Z0-9]+$'},
+  engine:{type:'string',title:'First engine ID under propulsion (match the existing Signal K path)',default:'port',pattern:'^[a-zA-Z0-9]+$'}
 }
 for(const [key,[title,value,minimum,maximum]] of Object.entries(settings))
   properties[key]={type:'number',title,default:value,minimum,...(maximum==null?{}:{maximum})}
@@ -27,9 +30,7 @@ module.exports=app=>{
     lastSave=t
   }
   function publish(t) {
-    const report=computer.report(t)
-    const values=Object.entries(report).filter(([k,v])=>k!=='active'||v!==null)
-      .map(([k,value])=>({path:prefix+'.'+k,value}))
+    const values=flatten(formatted(computer.report(t)),prefix)
     lastPublish=t
     app.handleMessage(plugin.id,{updates:[{timestamp:new Date(t*1000).toISOString(),values}]})
   }
@@ -48,19 +49,38 @@ module.exports=app=>{
   plugin.start=(options={})=>{
     if(computer) plugin.stop()
     const opt=Object.fromEntries(Object.entries(properties).map(([k,p])=>[k,options[k]??p.default]))
+    if(options.engineCount==null && options.twin===true) opt.engineCount=2
+    if(!properties.engineCount.enum.includes(opt.engineCount)) throw Error('Select one or two engines')
+    opt.twin=opt.engineCount===2
     for(const [k,p] of Object.entries(properties)) {
+      if(p.type==='integer') continue
       if(typeof opt[k]!==p.type || (p.type==='number' && (!Number.isFinite(opt[k]) ||
         opt[k]<p.minimum || opt[k]>p.maximum)) || (p.pattern && !new RegExp(p.pattern).test(opt[k])))
         throw Error('Invalid setting: '+k)
     }
+    if(opt.maxRPM<=opt.rpm || (opt.twin && opt.secondMaxRPM && opt.secondMaxRPM<=opt.rpm))
+      throw Error('Maximum RPM must exceed the engine running threshold')
+    if(opt.twin && opt.secondMaxLPH && opt.secondMaxLPH<0.1)
+      throw Error('Second engine maximum must be zero or at least 0.1 L/h')
     if(opt.stop>=opt.start || opt.start>=opt.maxSpeed) throw Error('Check speed thresholds')
+    if(opt.twin && opt.engine===opt.secondEngine) throw Error('Engine IDs must be different')
+    for(const id of [opt.engine,opt.secondEngine])
+      if(id in Object.prototype) throw Error('Invalid engine ID')
     prefix=opt.parallel?'navigation.tripComputerTest':'navigation.tripComputer'
     const motor='propulsion.'+opt.engine+'.'
     const paths=new Map([['navigation.position','pos'],['navigation.speedOverGround','speed'],
-      [motor+'revolutions','rpm'],[motor+'fuel.rate','fuel'],[motor+'load','load']])
+      [motor+'revolutions','rpm'],[motor+'fuel.rate','fuel'],[motor+'engineLoad','load'],[motor+'load','legacyLoad']])
+    if(opt.twin) {
+      const second='propulsion.'+opt.secondEngine+'.'
+      paths.set(second+'revolutions','rpm2')
+      paths.set(second+'fuel.rate','fuel2')
+      paths.set(second+'engineLoad','load2')
+      paths.set(second+'load','legacyLoad2')
+    }
     const dir=app.getDataDirPath()
     fs.mkdirSync(dir,{recursive:true})
-    file=path.join(dir,prefix+'.json')
+    const mode=opt.twin?'.'+opt.engine+'.'+opt.secondEngine:''
+    file=path.join(dir,prefix+mode+'.json')
     previous=fs.existsSync(file)?fs.readFileSync(file,'utf8'):null
     computer=new Computer(opt,previous?JSON.parse(previous):{})
     lastPublish=lastSave=0
@@ -81,6 +101,12 @@ module.exports=app=>{
               stamps[key]=stamp
             }
           }
+          for(const suffix of ['','2']) {
+            const key='load'+suffix, legacy='legacyLoad'+suffix
+            if(!(key in data) && legacy in data && !(stamps[key]>=t-opt.timeout))
+              data[key]=data[legacy]
+            delete data[legacy]
+          }
           if(Object.keys(data).length) update(data)
         }
       })
@@ -98,11 +124,19 @@ module.exports=app=>{
     }
   }
   plugin.registerWithRouter=router=>{
-    router.get('/status',(req,res)=>computer?res.json(computer.report(now())):res.sendStatus(503))
+    router.get('/dashboard',(req,res)=>{
+      if(!computer) return res.sendStatus(503)
+      const t=now(), last=computer.dashboard(t,true)
+      res.set('Cache-Control','no-store').json({
+        parallel:prefix==='navigation.tripComputerTest',
+        live:formatted(computer.dashboard(t)),last:last?formatted(last):null
+      })
+    })
+    router.get('/status',(req,res)=>computer?res.json(formatted(computer.report(now()))):res.sendStatus(503))
     router.post('/control/:action',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       if(!req.is('application/json')) return res.sendStatus(415)
-      try { update({},req.params.action); res.json(computer.report(now())) }
+      try { update({},req.params.action); res.json(formatted(computer.dashboard(now()))) }
       catch(e) { res.status(400).json({error:e.message}) }
     })
   }

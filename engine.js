@@ -1,6 +1,10 @@
 'use strict'
 const knot = 1852 / 3600
 const settings = {
+  maxRPM: ['Theoretical maximum engine speed (RPM)', 3800, 1, 12000],
+  maxLPH: ['Theoretical maximum fuel flow per engine (L/h)', 65, 0.1, 100000],
+  secondMaxRPM: ['Second engine maximum RPM (0 = same as first)', 0, 0, 12000],
+  secondMaxLPH: ['Second engine maximum L/h (0 = same as first)', 0, 0, 100000],
   rpm: ['Engine running threshold (RPM)', 300, 1],
   start: ['Start speed (kn)', 1.5, 0.1],
   seconds: ['Time above start speed (s)', 30, 1],
@@ -27,6 +31,30 @@ function empty(t) {
   return {startTime:t,endTime:null,distance:0,fallbackDistance:0,runningTime:0,
     fuelUsed:0,fuelTime:0,rpmSum:0,loadSum:0,loadTime:0,maximumSpeed:0}
 }
+const counters=['runningTime','rpmSum','loadTime','loadSum','fuelUsed','fuelTime']
+// Seconds per band, accumulated with the same sensor validity windows as trip totals.
+const bands={load:[20,40,60,80],fuel:[5,10,15,20,30,50],rpm:[800,1200,1600,2000,2400,3000]}
+function record(stats,key,value,seconds) {
+  if(!(seconds>0)) return
+  stats.bins ??= {}
+  const limits=bands[key]
+  const bins=stats.bins[key] ??= Array(limits.length+1).fill(0)
+  const i=limits.findIndex(limit=>value<limit)
+  bins[i<0?limits.length:i]+=seconds
+}
+function trimBins(stats,base) {
+  for(const [key,values] of Object.entries(stats.bins||{}))
+    stats.bins[key]=values.map((v,i)=>Math.max(0,v-(base?.bins?.[key]?.[i]??0)))
+}
+function snapshot(a) {
+  return structuredClone(a)
+}
+function motorStats(a,rpm,load,fuel,elapsed) {
+  return {currentRevolutions:rpm,currentLoad:load,currentFuelRate:fuel,
+    runningTime:a.runningTime,averageRevolutions:ratio(a.rpmSum,a.runningTime),
+    averageLoad:ratio(a.loadSum,a.loadTime),fuelUsed:a.fuelTime?a.fuelUsed:null,
+    fuelCoverage:ratio(a.fuelTime,elapsed),averageFuelRate:ratio(a.fuelUsed,a.fuelTime)}
+}
 class Computer {
   constructor(options={}, saved={}) {
     this.c={...defaults,...options}
@@ -36,6 +64,7 @@ class Computer {
     this.hold=!!(this.trip && saved.hold)
     this.known=!!this.trip
     this.history=[]
+    this.preSamples=[]
     this.blocked=saved.blocked || false
   }
   save() { return {trip:this.trip,last:this.last,hold:this.hold,blocked:this.blocked} }
@@ -54,20 +83,37 @@ class Computer {
     const a=this.trip || this.pending
     if(!a) return
     const duration=k=>Math.max(0,Math.min(t,(this.s[k]?.t ?? -Infinity)+this.c.timeout)-from)
-    const rpm=this.read('rpm',from), fuel=this.read('fuel',from), load=this.read('load',from)
-    if(rpm*60>=this.c.rpm) {
-      const dt=duration('rpm')
-      a.runningTime+=dt
-      a.rpmSum+=dt*rpm
+    const integrate=(stats,suffix)=>{
+      const rpm=this.read('rpm'+suffix,from)
+      const load=this.read('load'+suffix,from)
+      const fuel=this.read('fuel'+suffix,from)
+      const dt=rpm*60>=this.c.rpm ? duration('rpm'+suffix) : 0
+      record(stats,'rpm',rpm*60,dt)
+      stats.runningTime+=dt
+      stats.rpmSum+=dt*(rpm??0)
       if(load!=null) {
-        const seconds=Math.min(dt,duration('load'))
-        a.loadSum+=seconds*load
-        a.loadTime+=seconds
+        const seconds=Math.min(dt,duration('load'+suffix))
+        record(stats,'load',load*100,seconds)
+        stats.loadSum+=seconds*load
+        stats.loadTime+=seconds
       }
+      if(fuel!=null) {
+        const seconds=duration('fuel'+suffix)
+        record(stats,'fuel',fuel*3600000,Math.min(dt,seconds))
+        stats.fuelUsed+=seconds*fuel
+        stats.fuelTime+=seconds
+      }
+      return dt
     }
-    if(fuel!=null) {
-      a.fuelUsed+=duration('fuel')*fuel
-      a.fuelTime+=duration('fuel')
+    const primary=integrate(a,'')
+    if(this.c.twin) {
+      a.second ??= empty(a.startTime)
+      const secondary=integrate(a.second,'2')
+      // Both running intervals start at "from", so their union is the longer one.
+      a.anyRunning=(a.anyRunning??0)+Math.max(primary,secondary)
+      const overlap=Math.min(duration('fuel'),duration('fuel2'))
+      a.bothFuelTime=(a.bothFuelTime??0)+overlap
+      a.bothFuel=(a.bothFuel??0)+overlap*((this.s.fuel?.v??0)+(this.s.fuel2?.v??0))
     }
     const speed=this.read('speed',from)
     if(speed>this.c.stop*knot) {
@@ -79,15 +125,39 @@ class Computer {
       this.unconfirmed=0
     }
   }
+  // Keep time series outside pending snapshots to avoid quadratic copying.
+  sample(t,final=false) {
+    const trip=this.trip
+    if(!trip && !this.pending) return
+    const rows=trip?(trip.samples??=[]):this.preSamples
+    const step=trip?.step||10
+    const previous=rows.at(-1)
+    if(previous && !final && t-previous[0]<step) return
+    const row=[Number(t.toFixed(3))]
+    for(const suffix of this.c.twin?['','2']:['']) {
+      for(const key of ['load','fuel','rpm']) {
+        const value=this.read(key+suffix,t)
+        row.push(value==null?null:Number(value.toPrecision(7)))
+      }
+    }
+    if(previous && previous[0]===row[0]) rows.pop()
+    rows.push(row)
+    if(!trip && rows.length>3600) rows.shift()
+    if(trip && rows.length>3600) {
+      trip.samples=rows.filter((_,i)=>i%2===0)
+      trip.step=step*2
+    }
+  }
   input(t, values={}) {
     this.advance(t)
     const c=this.c
     for(const [key,v] of Object.entries(values)) {
       if(key==='pos') continue
-      const max={speed:c.maxSpeed*knot,rpm:200,load:1,fuel:Infinity}[key]
+      const max={speed:c.maxSpeed*knot,rpm:200,load:1,fuel:Infinity,rpm2:200,load2:1,fuel2:Infinity}[key]
       if(Number.isFinite(v) && v>=0 && v<=max) this.s[key]={v,t}
       else delete this.s[key]
     }
+    if(c.twin && this.read('rpm2',t)!=null) this.detectedSecond=true
     const continuous=this.read("pos",t)!=null
     let fix=values.pos
     if(validPoint(fix)) {
@@ -96,7 +166,8 @@ class Computer {
       else this.s.pos={v:fix,t}
     } else fix=null
     const speed=this.read('speed',t), rpm=this.read('rpm',t)
-    const motor=rpm==null ? null : rpm*60>=c.rpm
+    const revs=c.twin?[rpm,this.read('rpm2',t)]:[rpm]
+    const motor=revs.some(v=>v*60>=c.rpm) ? true : revs.includes(null)?null:false
     const pos=this.read('pos',t)
     if(speed!=null && pos) this.known=true
     if(!this.trip) {
@@ -112,15 +183,17 @@ class Computer {
       }
       this.pending ??= empty(t)
       if(pos) this.origin ??= pos
-      if(speed>c.stop*knot) this.departure ??= {t,a:{...this.pending}}
+      if(speed>c.stop*knot) this.departure ??= {t,a:snapshot(this.pending)}
       else if(speed!=null && !this.fast) this.departure=null
       // Keep cumulative snapshots so a long warm-up costs at most history seconds.
       if(!c.history || !this.history.length || t-this.history.at(-1).t>=1)
-        this.history.push({t,a:{...this.pending},pos})
+        this.history.push({t,a:snapshot(this.pending),pos})
       while(this.history.length>1 && this.history[1].t<=t-c.history) this.history.shift()
 
     }
+    this.sample(t)
     const a=this.trip || this.pending
+    if(c.twin && this.read('rpm2',t)!=null) a.secondSeen=true
     if(speed!=null) a.maximumSpeed=Math.max(a.maximumSpeed,speed)
     if(fix) {
       this.unconfirmed=0
@@ -138,9 +211,19 @@ class Computer {
         (motor && fix && this.origin && metres(this.origin,fix)>=c.displacement)) {
         const first=this.departure && this.departure.t<this.history[0].t ?
           this.departure : this.history[0]
-        for(const k of ['runningTime','rpmSum','loadTime','loadSum','fuelUsed','fuelTime','distance','fallbackDistance'])
+        for(const k of [...counters,'distance','fallbackDistance'])
           a[k]-=first.a[k]
+        trimBins(a,first.a)
+        if(c.twin) {
+          a.second ??= empty(first.t)
+          trimBins(a.second,first.a.second)
+          for(const k of counters) a.second[k]-=first.a.second?.[k]??0
+          for(const k of ['anyRunning','bothFuel','bothFuelTime'])
+            a[k]=(a[k]??0)-(first.a[k]??0)
+        }
         a.startTime=first.t
+        a.samples=this.preSamples.filter(row=>row[0]>=first.t)
+        this.preSamples=[]
         this.trip=a
         this.known=true
         this.pending=null
@@ -155,11 +238,13 @@ class Computer {
     }
   }
   resetPending() {
+    this.preSamples=[]
     this.unconfirmed=0
     this.pending=this.fast=this.origin=this.base=this.departure=null
     this.history=[]
   }
   finish(t) {
+    this.sample(t,true)
     this.last={...this.trip,endTime:t}
     this.trip=this.still=null
     this.hold=false
@@ -170,6 +255,7 @@ class Computer {
     if(action==='start' && !this.trip) {
       this.resetPending()
       this.trip=empty(t)
+      this.sample(t)
       this.known=true
       this.blocked=false
     } else if(action==='stop' && this.trip) {
@@ -180,22 +266,63 @@ class Computer {
       this.still=null
     } else throw Error('Invalid command for current trip state')
   }
-  report(t) {
-    const a=this.trip || this.last || empty(t)
+  dashboard(t,lastOnly=false) {
+    const report=this.report(t,lastOnly)
+    if(!report) return null
+    const trip=lastOnly?this.last:this.trip||this.last
+    const secondId=this.c.secondEngine||'starboard'
+    const seen=trip?.secondSeen || trip?.second?.runningTime>0 ||
+      (!lastOnly && this.detectedSecond)
+    if(this.c.twin && !seen) delete report.engines[secondId]
+    for(const [id,engine] of Object.entries(report.engines)) {
+      const stats=this.c.twin && id===secondId?trip?.second:trip
+      const second=this.c.twin && id===secondId
+      engine.maxRPM=(second && this.c.secondMaxRPM)||this.c.maxRPM
+      engine.maxLPH=(second && this.c.secondMaxLPH)||this.c.maxLPH
+      engine.bins=stats?.bins||{}
+    }
+    report.bands=bands
+    report.samples=trip?.samples||[]
+    report.step=trip?.step||10
+    return report
+  }
+  report(t, lastOnly=false) {
+    const a=lastOnly ? this.last : this.trip || this.last || empty(t)
+    if(!a) return null
     const tripTime=Math.max(0,(a.endTime ?? t)-a.startTime)
-    const currentSpeed=this.read('speed',t), currentFuelRate=this.read('fuel',t)
-    return {active:this.known ? !!this.trip : null,
-      state:this.trip ? (this.hold?'held':this.still?'paused':'active') :
+    const currentSpeed=lastOnly?null:this.read('speed',t)
+    const read=key=>lastOnly?null:this.read(key,t)
+    const stats=(obj,suffix)=>{
+      const m=motorStats(obj,read('rpm'+suffix),read('load'+suffix),read('fuel'+suffix),tripTime)
+      m.currentFuelPerDistance=m.currentFuelRate!=null && currentSpeed>this.c.stop*knot ?
+        m.currentFuelRate/currentSpeed:null
+      m.averageFuelPerDistance=m.fuelUsed!=null?ratio(m.fuelUsed,a.distance):null
+      return m
+    }
+    const first=stats(a,'')
+    const engines={[this.c.engine||'port']:first}
+    let totals=first
+    if(this.c.twin) {
+      const b=a.second||empty(t)
+      const second=stats(b,'2')
+      engines[this.c.secondEngine||'starboard']=second
+      const measured=a.fuelTime+b.fuelTime>0
+      totals={...first,runningTime:a.anyRunning??0,
+        currentFuelRate:first.currentFuelRate==null || second.currentFuelRate==null ?
+          null : first.currentFuelRate+second.currentFuelRate,
+        fuelUsed:measured?a.fuelUsed+b.fuelUsed:null,
+        fuelCoverage:ratio(a.bothFuelTime??0,tripTime),
+        averageFuelRate:ratio(a.bothFuel,a.bothFuelTime)}
+    }
+    const {currentFuelRate,fuelUsed}=totals
+    return {...totals,engines,active:lastOnly?false:this.known ? !!this.trip : null,
+      state:lastOnly?'finished':this.trip ? (this.hold?'held':this.still?'paused':'active') :
         this.pending?'ready':this.last?'finished':'idle',
       startTime:this.trip || this.last ? Math.round(a.startTime*1000):null,endTime:a.endTime==null?null:a.endTime*1000,
-      tripTime,runningTime:a.runningTime,distance:a.distance,fallbackDistance:a.fallbackDistance,
-      fuelUsed:a.fuelTime?a.fuelUsed:null,fuelCoverage:ratio(a.fuelTime,tripTime),
+      tripTime,distance:a.distance,fallbackDistance:a.fallbackDistance,
       currentSpeed,maximumSpeed:a.maximumSpeed,averageSpeed:ratio(a.distance,tripTime),
-      currentFuelRate,averageFuelRate:ratio(a.fuelUsed,a.fuelTime),
       currentFuelPerDistance:currentFuelRate!=null && currentSpeed>this.c.stop*knot ? currentFuelRate/currentSpeed:null,
-      averageFuelPerDistance:a.fuelTime?ratio(a.fuelUsed,a.distance):null,
-      currentRevolutions:this.read('rpm',t),averageRevolutions:ratio(a.rpmSum,a.runningTime),
-      averageLoad:ratio(a.loadSum,a.loadTime)}
+      averageFuelPerDistance:fuelUsed!=null?ratio(fuelUsed,a.distance):null}
   }
 }
 module.exports={Computer,settings,metres}
