@@ -373,3 +373,81 @@ test('Legacy trips and missing sensors never invent new measurements',()=>{
   assert.equal(d.planingTime,null)
   assert.equal(d.idleTime,null)
 })
+test('Hull choice is saved per trip and speed bins trim warm-up without changing totals',()=>{
+  let c=new Computer({hull:'Semi-displacement',history:5,seconds:2,speedBands:[3,6]})
+  run(c,0,20,t=>({...boat(),speed:t>=18?7:0}))
+  const d=c.dashboard(20).details
+  assert.equal(d.planingTime,null)
+  assert.deepEqual(d.ranges.map(b=>b.seconds),[3,0,2])
+  assert.ok(Math.abs(d.ranges[2].nm-14/1852)<1e-8)
+  assert.ok(Math.abs(d.ranges[0].litres-30/3600)<1e-8)
+  c=new Computer({hull:'Planing'},JSON.parse(JSON.stringify(c.save())))
+  c.command(21,'stop')
+  c.command(22,'start')
+  c.input(22,{speed:8})
+  c.input(24)
+  assert.equal(c.dashboard(24,true).details.limits.hull,'Semi-displacement')
+  assert.equal(c.dashboard(24).details.planingTime,2)
+  assert.equal(c.dashboard(24).details.ranges,undefined)
+})
+test('Speed bands only count simultaneous valid fuel and SOG from both engines',()=>{
+  const c=new Computer({hull:'Displacement',twin:true})
+  c.command(0,'start')
+  c.input(0,{speed:3*1852/3600,fuel:1/3600,fuel2:2/3600})
+  c.input(6,{fuel2:null})
+  c.input(20)
+  const band=c.dashboard(20).details.ranges[1]
+  assert.equal(band.seconds,10)
+  assert.equal(band.complete,false)
+  assert.equal(band.litres,5)
+})
+test('Reject unknown logos, invalid speed bands and invalid automatic scale limits',()=>{
+  const plugin=require('./index')({})
+  assert.throws(()=>plugin.start({logo:'unknown'}),/logo/)
+  assert.throws(()=>plugin.start({speedBands:'6,3'}),/speed limits/)
+  assert.throws(()=>plugin.start({scale:'Automatic',lowKnots:35}),/Speed scale/)
+})
+test('Dashboard exposes model selections alongside the active vessel settings',t=>{
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'tc-profile-'))
+  const plugin=require('./index')({getDataDirPath:()=>dir,handleMessage(){},setPluginStatus(){},
+    subscriptionmanager:{subscribe(){}}})
+  t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true})})
+  let dashboard
+  plugin.registerWithRouter({get(path,fn){if(path==='/dashboard')dashboard=fn},post(){}})
+  const read=()=>{let result;dashboard({},{set(){return this},json:x=>{result=x}});return result.profile}
+  plugin.start({logo:'Scand',engineModel:'Yanmar 6LPA-STP2'})
+  assert.equal(read().logo,'Scand')
+  assert.equal(read().engineModel,'Yanmar 6LPA-STP2')
+  plugin.start({engineCount:2,engineModel:'Volvo Penta D4',secondEngineModel:'Volvo Penta D6'})
+  assert.equal(read().engineCount,2)
+  assert.equal(read().secondEngineModel,'Volvo Penta D6')
+  assert.throws(()=>plugin.start({engineModel:'invalid'}),/engineModel/)
+})
+test('Loggbok profile uses resolved models, scoped paths, admin updates and explicit clearing',t=>{
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'tc-share-'))
+  let config={engineCount:2,engine:'left',secondEngine:'right',dieselPrice:17,parallel:false}
+  let values,post,get
+  const plugin=require('./index')({getDataDirPath:()=>dir,setPluginStatus(){},subscriptionmanager:{subscribe(){}},
+    readPluginOptions:()=>({configuration:config}),savePluginOptions:(o,cb)=>{config=o;cb()},
+    handleMessage:(id,msg)=>{values=Object.fromEntries(msg.updates[0].values.map(v=>[v.path,v.value]))}})
+  t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true})})
+  plugin.registerWithRouter({get(path,fn){if(path==='/profile')get=fn},post(){},
+    access(level){assert.equal(level,'admin');return {post(path,fn){assert.equal(path,'/profile');post=fn}}}})
+  const res={set(){return this},json(x){this.result=x},sendStatus(n){this.result=n}}
+  const save=body=>{post({body,is:()=>true},res);return res.result}
+  plugin.start(config)
+  assert.equal(save({parallel:true}),400)
+  assert.equal(save({engineModel:'Unknown'}),400)
+  assert.equal(save({boatName:'Test',boatModel:'Nord West',engineModel:'Volvo Penta D6'}).engine2.model,'Volvo Penta D6')
+  assert.equal(values['navigation.tripComputer.profile.engine2.id'],'right')
+  assert.equal(config.dieselPrice,17)
+  plugin.start(config)
+  get({},res)
+  assert.equal(res.result.boatName,'Test')
+  assert.equal(res.result.engine1.id,'left')
+  assert.equal(save({secondEngineModel:'Volvo Penta D4'}).engine2.model,'Volvo Penta D4')
+  plugin.start({parallel:true})
+  assert.equal(values['navigation.tripComputerTest.profile.engine2.id'],null)
+  assert.equal(values['navigation.tripComputerTest.profile.engine1.model'],null)
+  assert.equal(save({secondEngineModel:'Volvo Penta D4'}),400)
+})

@@ -1,6 +1,6 @@
 {
   "name": "signalk-trip-computer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Automatic trip detection, GPS distance, engine and fuel statistics for Signal K (beta)",
   "keywords": [
     "signalk-node-server-plugin",
@@ -24,7 +24,11 @@
     "engine.js",
     "icon.png",
     "display.js",
-    "public"
+    "public/*.js",
+    "public/*.css",
+    "public/*.html",
+    "public/*.png",
+    "public/logos/*.png"
   ],
   "author": "Håvard Andersen",
   "license": "MIT",

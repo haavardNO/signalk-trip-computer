@@ -2,20 +2,35 @@
 
 # Signal K Trip Computer
 
-**0.3.0 · Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.4.0** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.3.0.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.4.0.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
 
 This beta has not been sea-trialled. Check measurements against independent instruments. Fuel totals are estimates and may be incomplete when sensors drop out.
 
+## Boat settings
+
+In Plugin Config, select the hull, logo, engine count and gauge scale independently. Existing installations default to Planing, Trip Computer and Dynamic. Change hull and band settings between trips. Display settings apply on the next dashboard refresh after configuration is loaded.
+
+- **Planing** keeps the configurable planing estimate. Zero disables both planing rows.
+- **Semi-displacement** and **Displacement** replace planing with speed bands. Enter increasing limits in knots, e.g. `3,6,9,15,23`. A boundary belongs to the higher band. Time and distance integrate valid speed over ground, including drift. They can differ from the GPS track total. Fuel requires simultaneous fresh speed and fuel readings from all configured engines. An asterisk indicates partial coverage.
+- **Dashboard logo** selects Trip Computer, Scand, Nord West or None. The app launcher icon stays unchanged.
+- **Dynamic** retains the 24 kn scale that doubles as needed. **Fixed** uses the specified full scale. **Automatic** switches above the low limit and returns at or below the low limit minus the margin. The default 15/35 kn with a 2 kn margin returns at 13 kn. For a semi-displacement boat reaching 26 kn, try 10/30 kn with a 2 kn margin. These controls do not change GPS filtering.
+
+Open the sliders button in the header for Boat and engines. The demo stores its settings separately. On a connected dashboard, hull type and engine count are managed in Signal K Plugin Config because they determine trip calculations and sensor subscriptions. Logo and model can follow server settings or be overridden in this browser. Choose Yanmar 6LPA-STP2, Volvo Penta D4, Volvo Penta D6 or Unspecified. The second engine can follow the first. These are labels in Trip data, independent of RPM limits, fuel limits and Signal K engine IDs.
+
 ## Split screen and Trip data
 
-At browser widths up to 600 CSS pixels, Overview combines speed and diesel gauges with up to 30 minutes of engine load, fuel flow and RPM traces. Open Charts for the whole trip. Trip data shows one or two columns depending on available width. Select Last trip inside Trip data to review a completed trip while underway.
+Tap the left gauge to switch between speed and engine RPM. With two detected engines, both RPM values are shown on a common scale using the larger configured maximum. Tap the right gauge to switch total L/h and L/nm. The other consumption metric remains in the trip readout. Missing values appear as a dash. Last trip uses averages. These display choices are saved per browser and do not affect Signal K or Loggbok.
+
+Under the settings icon choose Automatic, Always show engine data, or Focus. Automatic hides the engine section at widths up to 740 CSS pixels when the available height is 680 pixels or less. Focus keeps the gauges and trip readout and leaves graphs accessible on the Charts tab.
+
+In narrow windows and portrait tablets up to 900 CSS pixels wide, Overview combines speed and diesel gauges with up to 30 minutes of engine load, fuel flow and RPM traces. Open Charts for the whole trip. Trip data shows one or two columns depending on available width. Select Last trip inside Trip data to review a completed trip while underway.
 
 Set the following values in Server → Plugin Config before departure. The trip retains its settings across restarts.
 
@@ -104,3 +119,9 @@ Use an access-controlled server. GET `/plugins/signalk-trip-computer/status` ret
 ## Development
 
 Run `node --test` on Node.js 18 or newer. No runtime dependencies. Licensed under [MIT](./LICENSE).
+
+## Shared vessel profile
+
+The dashboard settings are local by default. On servers supporting admin plugin routes and saved plugin configuration, select the sharing checkbox to save the chosen logo and engine models plus optional boat name and model to the server. Shared fields are readable by Signal K clients. Use Plugin Config to set them directly or change hull and engine count. Demo settings stay local.
+
+GET `/plugins/signalk-trip-computer/profile` returns the current profile, including in parallel mode. The same fields appear under `navigation.tripComputer.profile` or `navigation.tripComputerTest.profile` with trip updates. Version 1 includes boatName, boatModel, hull, logo, engineCount and engine1/engine2 with id and model. Use engineCount to ignore unused slots. Missing values are null. Loggbok must implement the receiving side.

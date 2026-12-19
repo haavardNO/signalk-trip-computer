@@ -4,7 +4,17 @@ const path=require('node:path')
 const {Computer,settings}=require('./engine')
 const {formatted,flatten}=require('./display')
 const now=()=>Date.now()/1000
+const choice=(title,...values)=>({type:'string',title,enum:values,default:values[0]})
+const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
 const properties={
+  boatName:{type:'string',title:'Boat name for Loggbok (optional)',default:'',maxLength:80},
+  boatModel:{type:'string',title:'Boat make and model for Loggbok (optional)',default:'',maxLength:80},
+  engineModel:choice('Engine model',...models),
+  secondEngineModel:choice('Second engine model','Same as first',...models),
+  hull:choice('Hull type','Planing','Semi-displacement','Displacement'),
+  logo:choice('Dashboard logo','Trip Computer','Scand','Nord West','None'),
+  scale:choice('Speed gauge scale','Dynamic','Automatic','Fixed'),
+  speedBands:{type:'string',title:'Speed bands for non-planing boats (kn, comma-separated)',default:'3,6,9,15,23'},
   parallel:{type:'boolean',title:'Parallel test mode – publish to navigation.tripComputerTest',default:true},
   battery:{type:'string',title:'Battery bank ID under electrical.batteries (blank disables SOC)',default:'fomleMonitor',pattern:'^[a-zA-Z0-9_-]*$'},
   engineCount:{type:'integer',title:'Number of engines',enum:[1,2],default:1},
@@ -14,6 +24,17 @@ const properties={
 for(const [key,[title,value,minimum,maximum]] of Object.entries(settings))
   properties[key]={type:'number',title,default:value,minimum,...(maximum==null?{}:{maximum})}
 
+const sharedFields=['boatName','boatModel','logo','engineModel','secondEngineModel']
+function sharedProfile(c) {
+  const model=v=>v==='Unspecified'?null:v
+  return {
+    version:1,boatName:c.boatName.trim()||null,boatModel:c.boatModel.trim()||null,
+    hull:c.hull,logo:c.logo==='None'?null:c.logo,engineCount:c.engineCount,
+    engine1:{id:c.engine,model:model(c.engineModel)},
+    engine2:{id:c.twin?c.secondEngine:null,model:c.twin?
+      model(c.secondEngineModel==='Same as first'?c.engineModel:c.secondEngineModel):null}
+  }
+}
 module.exports=app=>{
   let computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
@@ -32,6 +53,7 @@ module.exports=app=>{
   }
   function publish(t) {
     const values=flatten(formatted(computer.report(t)),prefix)
+    values.push(...flatten(sharedProfile(computer.c),prefix+'.profile'))
     lastPublish=t
     app.handleMessage(plugin.id,{updates:[{timestamp:new Date(t*1000).toISOString(),values}]})
   }
@@ -55,10 +77,15 @@ module.exports=app=>{
     opt.twin=opt.engineCount===2
     for(const [k,p] of Object.entries(properties)) {
       if(p.type==='integer') continue
-      if(typeof opt[k]!==p.type || (p.type==='number' && (!Number.isFinite(opt[k]) ||
+      if(typeof opt[k]!==p.type || (p.maxLength && opt[k].length>p.maxLength) || (p.enum && !p.enum.includes(opt[k])) || (p.type==='number' && (!Number.isFinite(opt[k]) ||
         opt[k]<p.minimum || opt[k]>p.maximum)) || (p.pattern && !new RegExp(p.pattern).test(opt[k])))
         throw Error('Invalid setting: '+k)
     }
+    opt.speedBands=opt.speedBands.split(',').map(Number)
+    if(opt.speedBands.length>12 || opt.speedBands.some((v,i)=>!Number.isFinite(v)||v<0.1||v>200||v<=opt.speedBands[i-1]))
+      throw Error('Enter 1–12 increasing speed limits in knots, e.g. 3,6,9,15,23')
+    if(opt.scale==='Automatic' && (opt.lowKnots>=opt.gaugeKnots || opt.hysteresis>=opt.lowKnots))
+      throw Error('Speed scale requires hysteresis < low scale < full scale')
     if(opt.idleRPM<opt.rpm) throw Error('Idle limit must be at least the engine running threshold')
     if(opt.maxRPM<=opt.rpm || (opt.twin && opt.secondMaxRPM && opt.secondMaxRPM<=opt.rpm))
       throw Error('Maximum RPM must exceed the engine running threshold')
@@ -127,10 +154,41 @@ module.exports=app=>{
     }
   }
   plugin.registerWithRouter=router=>{
+    const canShare=!!(router.access && app.readPluginOptions && app.savePluginOptions)
+    router.get('/profile',(req,res)=>computer?
+      res.set('Cache-Control','no-store').json(sharedProfile(computer.c)):res.sendStatus(503))
+    if(canShare) router.access('admin').post('/profile',(req,res)=>{
+      if(!computer) return res.sendStatus(503)
+      if(!req.is('application/json')) return res.sendStatus(415)
+      const current=computer
+      const keys=Object.keys(req.body||{})
+      if(!keys.length || !keys.every(k=>{
+        if(!sharedFields.includes(k) || (k==='secondEngineModel'&&!current.c.twin)) return false
+        const v=req.body[k],p=properties[k]
+        return typeof v==='string' && (p.enum?p.enum.includes(v):v.length<=p.maxLength && !/[\x00-\x1f]/.test(v))
+      })) return res.sendStatus(400)
+      const configuration=app.readPluginOptions()?.configuration
+      if(!configuration) return res.sendStatus(409)
+      // Only update descriptive fields. Never change sensor subscriptions here.
+      app.savePluginOptions({...configuration,...req.body},err=>{
+        if(err) return res.sendStatus(500)
+        if(computer!==current) return res.sendStatus(409)
+        Object.assign(current.c,req.body)
+        publish(now())
+        res.json(sharedProfile(current.c))
+      })
+    })
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)
+      const opt=computer.c
       const t=now(), last=computer.dashboard(t,true)
       res.set('Cache-Control','no-store').json({
+        profile:{
+          canShare,boatName:opt.boatName,boatModel:opt.boatModel,
+          logo:opt.logo,hull:opt.hull,engineCount:opt.engineCount,engine:opt.engine,secondEngine:opt.secondEngine,
+          engineModel:opt.engineModel,secondEngineModel:opt.secondEngineModel,
+          scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
+        },
         parallel:prefix==='navigation.tripComputerTest',
         live:formatted(computer.dashboard(t)),last:last?formatted(last):null
       })

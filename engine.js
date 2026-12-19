@@ -1,6 +1,9 @@
 'use strict'
 const knot = 1852 / 3600
 const settings = {
+  gaugeKnots: ['Full scale for automatic or fixed speed gauge (kn)', 35, 1, 200],
+  lowKnots: ['Automatic low speed scale (kn)', 15, 1, 200],
+  hysteresis: ['Automatic scale return margin (kn)', 2, 0, 100],
   planingKnots: ['Estimated planing threshold (kn, 0 disables)', 12, 0, 100],
   idleRPM: ['Idle upper limit (RPM)', 900, 1, 12000],
   dieselPrice: ['Diesel price (NOK/L, 0 disables costs)', 0, 0, 10000],
@@ -69,7 +72,7 @@ function motorStats(a,rpm,load,fuel,elapsed) {
 }
 class Computer {
   constructor(options={}, saved={}) {
-    this.c={battery:'fomleMonitor',...defaults,...options}
+    this.c={hull:'Planing',speedBands:[3,6,9,15,23],battery:'fomleMonitor',...defaults,...options}
     this.s={}
     this.trip=saved.trip || null
     this.last=saved.last || null
@@ -85,8 +88,11 @@ class Computer {
     return m && t-m.t<=this.c.timeout ? m.v : null
   }
   begin(t) {
-    const {planingKnots,idleRPM,dieselPrice,rpm}=this.c
-    return {...empty(t),limits:{planingKnots,idleRPM,dieselPrice,rpm},
+    const {hull,idleRPM,dieselPrice,rpm}=this.c
+    const planingKnots=hull==='Planing'?this.c.planingKnots:0
+    const speedBands=hull==='Planing'?null:this.c.speedBands
+    const ranges=speedBands && Array.from({length:speedBands.length+1},()=>({seconds:0,metres:0,litres:0,fuelSeconds:0}))
+    return {...empty(t),limits:{hull,planingKnots,idleRPM,dieselPrice,rpm,speedBands},ranges,
       planingTime:0,speedTime:0,idleTime:0,rpmTime:0,peaks:{}}
   }
   capture(a,t) {
@@ -116,7 +122,21 @@ class Computer {
     const duration=k=>Math.max(0,Math.min(t,(this.s[k]?.t ?? -Infinity)+this.c.timeout)-from)
     if(a.limits) {
       const {planingKnots,idleRPM,rpm}=a.limits
-      a.speedTime+=duration('speed')
+      const seconds=duration('speed')
+      a.speedTime+=seconds
+      if(a.ranges && seconds>0) {
+        const speed=this.read('speed',from)
+        const i=a.limits.speedBands.findIndex(limit=>speed+1e-10<limit*knot)
+        const band=i<0?a.ranges.at(-1):a.ranges[i]
+        band.seconds+=seconds
+        band.metres+=seconds*speed
+        // Match only intervals with simultaneous valid SOG and fuel readings.
+        const covered=Math.min(seconds,duration('fuel'),this.c.twin?duration('fuel2'):seconds)
+        if(covered>0) {
+          band.fuelSeconds+=covered
+          band.litres+=1000*covered*(this.s.fuel.v+(this.c.twin?this.s.fuel2.v:0))
+        }
+      }
       if(planingKnots && this.read('speed',from)>=planingKnots*knot)
         a.planingTime+=duration('speed')
       // Count vessel idle time once, only while all configured RPMs are
@@ -277,6 +297,9 @@ class Computer {
         a.maximumSpeed=a.peaks.speed??0
         for(const k of [...counters,'distance','fallbackDistance','speedTime','planingTime','rpmTime','idleTime'])
           a[k]-=first.a[k]
+        a.ranges?.forEach((band,i)=>{
+          for(const key of Object.keys(band)) band[key]-=first.a.ranges[i][key]
+        })
         trimBins(a,first.a)
         if(c.twin) {
           a.second ??= empty(first.t)
@@ -344,7 +367,9 @@ class Computer {
     const sameBank=trip?.bank===this.c.battery
     const cost=limits?.dieselPrice && report.fuelUsed!=null?report.fuelUsed*1000*limits.dieselPrice:null
     report.details={
-      limits, cost, costPerNM:cost==null?null:ratio(cost*1852,report.distance),
+      limits, ranges:trip?.ranges?.map(({seconds,metres,litres,fuelSeconds})=>({
+        seconds,nm:metres/1852,litres:fuelSeconds>0?litres:null,complete:fuelSeconds>=seconds-0.001
+      })), cost, costPerNM:cost==null?null:ratio(cost*1852,report.distance),
       peakLPH:scaled(trip?.peaks?.total,3600000),
       socStart:sameBank?scaled(trip.socStart,100):null,
       socLatest:sameBank && (trip.endTime!=null || t-trip.socAt<=60)?scaled(trip.socLatest,100):null,

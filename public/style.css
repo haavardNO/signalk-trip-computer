@@ -108,8 +108,6 @@ h3 span{font-weight:600;color:var(--accent);font-size:.82em}
  .cards{grid-template-columns:1fr;gap:1em}article{padding:1.3em;min-height:0}
  .band{font-size:1em;gap:.6em}.rows{gap:1.3em}
 }
-#count{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:42px;padding:0 .7em}
-#bar:has(#count:not([hidden])){padding:.4em 0}
 .band{grid-template-columns:6.1em minmax(0,1fr) 4.7em;white-space:nowrap}
 .trends{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:.4em 1.8em 1em 1em;margin-top:.8em;--legend:11em;--axis:3.5em}
 .trendrow{display:grid;grid-template-columns:var(--legend) var(--axis) 1fr;align-items:center;padding:1.15em 0}
@@ -198,4 +196,63 @@ tr:last-child td,tbody tr:last-child th{border:0}
  #mini .spark:has(b+b)>div{gap:.35em}
  #mini .spark:has(b+b) span{margin-right:auto}
  #mini .spark:has(b+b) b{font-size:clamp(11px,3.3vw,14px)}
+}
+.rangeNote{color:var(--muted);font-size:.83em;margin:.6em 0}
+@media(max-width:1050px){.brand:has(.maker) span{display:none}}
+#logo.maker{width:132px;height:44px;object-fit:contain;filter:brightness(0) invert(.95)}
+#logo.maker[alt="Nord West"]{width:156px;height:48px}
+.day #logo.maker{filter:brightness(0) saturate(100%) invert(15%) sepia(16%) saturate(2700%) hue-rotate(158deg)}
+#preferences{width:min(410px,94vw);padding:1.35em}
+.prefhead,.prefactions{display:flex;align-items:center;justify-content:space-between;gap:1em}
+#prefs h2{font-size:1.3em}
+#prefs label{display:grid;gap:.4em;margin-top:1em;color:var(--muted);font-size:.94em}
+#prefs select{width:100%;min-width:0;min-height:44px;padding:0 .7em;font:inherit;color:var(--ink);background:var(--inner);border:1px solid var(--line);border-radius:9px}
+#prefHint{font-size:.88em}
+#savePrefs{background:var(--blue);color:var(--bg)}
+@media(max-width:360px){#logo.maker,#logo.maker[alt="Nord West"]{width:124px}}
+#prefs .share{display:flex;align-items:center;gap:.65em;line-height:1.35;color:var(--ink)}
+.share input{width:20px;height:20px;flex-shrink:0;accent-color:var(--blue)}
+#identity input{min-width:0;font:inherit;background:var(--inner);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:.75em}
+#prefError{color:var(--red)}
+button.gauge{min-width:0;width:100%;border:0;border-radius:0;touch-action:manipulation}
+.gauge svg{pointer-events:none}
+.gauge:active{background:var(--line)}
+.gauge:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+@media(max-width:740px){
+ .gauge svg{height:clamp(122px,min(41vw,21dvh),230px)}
+ .focus .gauge svg{height:clamp(117px,min(41vw,29dvh),245px)}
+ #mini .spark svg{height:clamp(18px,calc((100dvh - 708px)/3),68px)}
+}
+@media(max-width:740px) and (max-height:760px){
+ header{padding-block:3px;gap:3px}
+ #bar{min-height:29px;padding:.3em 0}
+ .readout{gap:.35em;padding:.55em .7em}
+ .metric,.metric.battery{padding-top:.32em}
+ #mini{margin:.38em 0;padding:.48em .7em}
+ #mini .spark>div{margin-top:.25em}
+ #mini .spark svg{margin-top:0}
+ #note{font-size:.8em}
+ main{padding-bottom:.4em}
+}
+@media(max-width:740px) and (max-height:680px){
+ #mini .spark{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:.5em}
+ #mini .spark>div{gap:.15em;flex-direction:column}
+ #mini .spark:has(b+b)>div{font-size:.9em}
+ #mini .spark svg{height:30px}
+}
+@media(min-width:741px) and (orientation:landscape){
+ .focus .gauge svg{height:min(55dvh,28vw)}
+}
+@media(max-width:740px) and (max-height:740px){
+ #panel:not([hidden])~footer:has(#action:not([hidden])) #note{font-size:.8em}
+}
+@media(max-width:740px) and (max-height:680px){
+ .focus .gauge svg{height:clamp(120px,min(43vw,29dvh),210px)}
+ .focus .readout{font-size:clamp(14px,2.7dvh,18px)}
+ .focus .elapsed,.focus .distance{font-size:clamp(22px,7.4vw,34px)}
+ .focus .readout{padding-block:clamp(7px,calc(6dvh - 20px),18px);gap:.65em}
+}
+@media(min-width:741px) and (orientation:landscape) and (max-height:820px){
+ #engines:has(.engine+.engine){margin-block:.55em;gap:.55em}
+ #engines:has(.engine+.engine) .engine{padding-block:.8em}
 }

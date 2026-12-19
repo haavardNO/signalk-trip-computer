@@ -2,9 +2,6 @@
 const $=id=>document.getElementById(id)
 const demo=location.protocol==='file:' || new URLSearchParams(location.search).has('demo')
 const api='../plugins/signalk-trip-computer/'
-$('count').value=new URLSearchParams(location.search).has('twin')?'2':'1'
-$('count').hidden=!demo
-$('count').onchange=()=>{data=sample();render()}
 let no=localStorage.tcLanguage?localStorage.tcLanguage==='no':demo||/^(nb|no|nn)/.test(navigator.language)
 let summary=false,data,offline=false,busy=false,command='',pending=false,error=''
 const tr=(en,nb)=>no?nb:en
@@ -12,7 +9,154 @@ const fmt=(v,p=1)=>Number.isFinite(v)?v.toFixed(p).replace('.',no?',':'.'):'—'
 const stamp=v=>v?new Date(v).toLocaleString(no?'nb-NO':'en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—'
 const names=()=>({active:tr('Underway','På tur'),held:tr('Auto-stop off','Autostopp av'),paused:tr('Temporary stop','Midlertidig stopp'),ready:tr('Ready','Klar til avgang'),idle:tr('Idle','Venter på tur'),finished:tr('Trip complete','Tur avsluttet')})
 const icon=d=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="'+d+'"/></svg>'
-function gauge(title,value,unit,color,base,fixed=false) {
+const query=new URLSearchParams(location.search)
+const storageKey=demo?'tcDemoSettings':'tcDisplaySettings'
+let prefs={}
+try {prefs=JSON.parse(localStorage.getItem(storageKey))||{}} catch {}
+if(demo) {
+  if(query.has('boat')) {
+    prefs.boat=query.get('boat')
+    prefs.hull=prefs.boat==='Scand'?'Semi-displacement':'Planing'
+  }
+  if(query.has('twin')) prefs.count='2'
+}
+const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
+const fields=['layout','boat','hull','count','model','secondModel']
+function engineModel(id) {
+  const p=data?.profile||{}
+  const first=prefs.model||p.engineModel
+  const second=prefs.secondModel||p.secondEngineModel
+  const model=id===p.secondEngine && second && second!=='Same as first'?second:first
+  return models.slice(1).includes(model)?model:''
+}
+function prefLabels() {
+  const twin=$('count').value==='2'
+  $('secondRow').hidden=!twin
+  $('modelLabel').textContent=twin?tr('Engine 1','Motor 1'):tr('Engine model','Motortype')
+  $('secondLabel').textContent=tr('Engine 2','Motor 2')
+}
+function configure(values) {
+  const profile=data?.profile||{}
+  const server=tr('Use Signal K','Følg Signal K')
+  const options=(id,items,value)=>{
+    const field=$(id)
+    field.replaceChildren(...items.map(([key,label])=>new Option(label||key,key)))
+    if(items.some(([key])=>key===value)) field.value=value
+  }
+  $('layoutLabel').textContent=tr('Screen layout · this device','Skjermvisning · denne enheten')
+  options('layout',[['auto',tr('Automatic','Automatisk')],['full',tr('Always show engine data','Vis alltid motordata')],['focus',tr('Focus · gauges and trip','Fokus · instrumenter og tur')]],values.layout||layout)
+  const inherit=key=>demo?[]:[['',server+' · '+(profile[key]||'—')]]
+  const types=models.map(m=>[m,m==='Unspecified'?tr('Unspecified','Ikke angitt'):m])
+  options('boat',[...inherit('logo'),['Trip Computer'],['Scand'],['Nord West'],['None',tr('No logo','Uten logo')]],values.boat)
+  options('hull',[['Planing',tr('Planing','Planende')],['Semi-displacement',tr('Semi-displacement','Halvplaner')],['Displacement',tr('Displacement','Deplasement')]],demo?values.hull:profile.hull)
+  options('count',[['1',tr('1 engine','1 motor')],['2',tr('2 engines','2 motorer')]],demo?values.count:String(profile.engineCount))
+  $('count').disabled=$('hull').disabled=!demo
+  options('model',[...inherit('engineModel'),...types],values.model)
+  options('secondModel',[...inherit('secondEngineModel'),['Same as first',tr('Same as first','Samme som motor 1')],...types],values.secondModel)
+  $('prefTitle').textContent=tr('Boat and engines','Båt og motorer')
+  $('logoLabel').textContent=tr('Logo','Logo')
+  $('hullLabel').textContent=tr('Hull type','Båttype')
+  $('countLabel').textContent=tr('Number of engines','Antall motorer')
+  $('dismiss').textContent=tr('Cancel','Avbryt')
+  $('savePrefs').textContent=tr('Save','Lagre')
+  $('shareBox').hidden=demo||!profile.canShare
+  $('shareLabel').textContent=tr('Save to Signal K for Loggbok and all displays','Lagre i Signal K for Loggbok og alle skjermer')
+  $('nameLabel').textContent=tr('Boat name','Båtnavn')
+  $('makeLabel').textContent=tr('Boat make and model','Båtmerke og modell')
+  $('prefHint').textContent=demo?tr('Demo settings only.','Valgene gjelder bare demoen.'):
+    tr('Logo and model apply to this device. Change hull type and engine count in Signal K → Plugin Config.',
+       'Logo og motortype gjelder denne enheten. Endre båttype og antall motorer i Signal K → Plugin Config.')
+  prefLabels()
+  shareHint()
+}
+function shareHint(){
+  $('identity').hidden=!$('share').checked
+  if($('share').checked) $('prefHint').textContent=tr(
+    'Requires admin access. Shared settings are available to Signal K clients. Use Plugin Config for hull and engine count.',
+    'Krever administratortilgang. Felles valg kan leses av Signal K-klienter. Båttype og antall motorer endres i Plugin Config.')
+}
+$('share').onchange=()=>configure(formValues())
+const formValues=()=>Object.fromEntries(fields.map(id=>[id,$(id).value]))
+$('count').onchange=prefLabels
+$('settings').onclick=()=>{
+  $('share').checked=false
+  $('prefError').hidden=true
+  $('boatName').value=data?.profile?.boatName||''
+  $('boatModel').value=data?.profile?.boatModel||''
+  configure(prefs)
+  $('preferences').returnValue=''
+  $('preferences').showModal()
+}
+$('prefs').onsubmit=async e=>{
+  if(e.submitter?.value!=='save') return
+  const selected=formValues()
+  if(!demo && $('share').checked) {
+    e.preventDefault()
+    if($('savePrefs').disabled) return
+    const patch={boatName:$('boatName').value.trim(),boatModel:$('boatModel').value.trim()}
+    if(selected.boat) patch.logo=selected.boat
+    if(selected.model) patch.engineModel=selected.model
+    if(selected.count==='2' && selected.secondModel) patch.secondEngineModel=selected.secondModel
+    $('savePrefs').disabled=$('dismiss').disabled=true
+    try {
+      const response=await fetch(api+'profile',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(patch),signal:AbortSignal.timeout?.(6000)})
+      if(!response.ok) throw Error()
+      await response.json()
+      if(data) Object.assign(data.profile,patch)
+      $('preferences').close()
+      prefs={}
+    } catch {
+      $('prefError').hidden=false
+      $('prefError').textContent=tr('Save not confirmed. Check Signal K and admin access.','Lagring ikke bekreftet. Sjekk Signal K og administratortilgang.')
+      return
+    } finally { $('savePrefs').disabled=$('dismiss').disabled=false }
+  } else prefs=selected
+  layout=selected.layout
+  localStorage.tcLayout=layout
+  delete prefs.layout
+  localStorage.setItem(storageKey,JSON.stringify(prefs))
+  if(demo) data=sample()
+  render()
+}
+function showLogo(name) {
+  const logo=$('logo')
+  const src=name==='Scand'?'logos/scand.png':name==='Nord West'?'logos/nordwest.png':'icon.png'
+  logo.hidden=name==='None'
+  if(logo.getAttribute('src')!==src) logo.src=src
+  logo.alt=src==='icon.png'?'':name
+  logo.className=src==='icon.png'?'':'maker'
+}
+let highScale=false,scaleKey=''
+function speedScale(profile={},value,average) {
+  const {scale,lowKnots,gaugeKnots,hysteresis}=profile
+  if(scale==='Fixed') return [gaugeKnots,true]
+  if(scale!=='Automatic') return [24,false]
+  // Reviewing a completed trip must not change the live scale.
+  if(average) return [value>lowKnots?gaugeKnots:lowKnots,true]
+  const key=[lowKnots,gaugeKnots,hysteresis,data?.live?.startTime].join('/')
+  if(key!==scaleKey) {highScale=false;scaleKey=key}
+  if(value!=null) {
+    if(value>lowKnots) highScale=true
+    else if(value<=lowKnots-hysteresis) highScale=false
+  }
+  return [highScale?gaugeKnots:lowKnots,true]
+}
+// Keep the button nodes stable across the two-second dashboard refresh.
+let rpmMode=localStorage.tcMotion==='rpm'
+let distanceMode=localStorage.tcDiesel==='distance'
+let layout=localStorage.tcLayout||'auto'
+$('motion').onclick=()=>{
+  rpmMode=!rpmMode
+  localStorage.tcMotion=rpmMode?'rpm':'speed'
+  render()
+}
+$('diesel').onclick=()=>{
+  distanceMode=!distanceMode
+  localStorage.tcDiesel=distanceMode?'distance':'hour'
+  render()
+}
+function gauge(button,title,value,unit,color,base,fixed,digits,next,twin=null) {
   let max=base
   if(fixed && value>max) color='var(--red)'
   while(!fixed && value>max) max*=2
@@ -20,7 +164,7 @@ function gauge(title,value,unit,color,base,fixed=false) {
     const angle=(f*260-130)*Math.PI/180
     return [160+Math.sin(angle)*r,152-Math.cos(angle)*r]
   }
-  const arc=f=>'M'+point(0,132)+'A132 132 0 '+(f*260>180?1:0)+' 1 '+point(f,132)
+  const arc=(f,r=132)=>'M'+point(0,r)+'A'+r+' '+r+' 0 '+(f*260>180?1:0)+' 1 '+point(f,r)
   const progress=Math.min(1,value/max)
   let ticks=''
   for(let i=0;i<=40;i++) {
@@ -28,18 +172,50 @@ function gauge(title,value,unit,color,base,fixed=false) {
     ticks+='<path d="M'+point(f,119)+'L'+point(f,major?105:112)+'" stroke="var(--muted)" stroke-width="'+(major?2.5:1.2)+'"/>'
     if(major) ticks+='<text x="'+x+'" y="'+(y+5)+'" font-size="14" fill="var(--muted)">'+fmt(max*f,Number.isInteger(max*f)?0:max<1?2:1)+'</text>'
   }
-  return `<div class="gauge"><svg viewBox="0 0 320 267" text-anchor="middle" role="img" aria-label="${title} ${fmt(value)} ${unit}">
-   <path d="${arc(1)}" fill="none" stroke="var(--line)" stroke-linecap="round" stroke-width="11"/>
-   ${value>0?'<path d="'+arc(progress)+'" stroke="'+color+'" fill="none" stroke-linecap="round" stroke-width="11"/>':''}
-   ${ticks}
-   ${value!=null?'<path d="M151 12L169 12L160 37Z" transform="rotate('+(progress*260-130)+' 160 152)" fill="var(--ink)"/>':''}
-   <text x="160" y="123" font-size="15" font-weight="600" letter-spacing="1" fill="${color}">${title.toUpperCase()}</text>
-   <text x="160" y="181" font-size="${value>=100?46:59}" font-weight="650" letter-spacing="-2" fill="var(--ink)">${fmt(value)}</text>
-   <text x="160" y="211" font-size="20" fill="${color}">${unit}</text>
-  </svg></div>`
+  const display=fmt(value,digits)
+  const line=(v,r,c)=>`<path d="${arc(1,r)}" fill="none" stroke="var(--line)" stroke-width="8" stroke-linecap="round"/>`+
+    (v>0?`<path d="${arc(Math.min(1,v/max),r)}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`:'')
+  const ring=twin?twin.map((m,i)=>line(m.value,141-12*i,m.color)).join(''):
+    `<path d="${arc(1)}" fill="none" stroke="var(--line)" stroke-linecap="round" stroke-width="11"/>
+    ${value>0?'<path d="'+arc(progress)+'" stroke="'+color+'" fill="none" stroke-linecap="round" stroke-width="11"/>':''}
+    ${value!=null?'<path d="M151 12L169 12L160 37Z" transform="rotate('+(progress*260-130)+' 160 152)" fill="var(--ink)"/>':''}`
+  const center=twin?twin.map((m,i)=>`
+    <text x="115" y="${146+i*43}" font-size="18" fill="${m.color}">${m.label}</text>
+    <text x="177" y="${152+i*43}" font-size="36" fill="var(--ink)">${fmt(m.value,0)}</text>`).join(''):
+    `<text x="160" y="181" font-size="${display.length>5?42:display.length>4?49:59}" font-weight="650" letter-spacing="-2" fill="var(--ink)">${display}</text>`
+  const reading=twin?twin.map(m=>m.name+' '+fmt(m.value,0)).join(', '):display
+  button.title=tr('Switch to ','Bytt til ')+next
+  button.setAttribute('aria-label',title+' '+reading+' '+unit+'. '+button.title)
+  button.innerHTML=`<svg viewBox="0 0 320 267" text-anchor="middle" aria-hidden="true">
+   ${ring}${ticks}
+   <text x="160" y="${twin?111:123}" font-size="15" font-weight="600" letter-spacing="1" fill="${color}">${title.toUpperCase()}</text>
+   ${center}
+   <text x="160" y="${twin?219:211}" font-size="20" fill="${color}">${unit}</text>
+   <text x="160" y="250" font-size="18" fill="var(--muted)">⇄ ${next}</text>
+  </svg>`
+}
+function instruments(r,avg,speed,rate,economy,lph,per) {
+  const engines=Object.entries(r.engines), d=r.display
+  const speedLimits=speedScale(data.profile,speed,avg)
+  const speedLabel=tr('Speed','Fart')
+  if(rpmMode) {
+    const revs=engines.map(([id,m],i)=>{
+      const side=id==='port'?0:id==='starboard'?1:i
+      return {name:engineName(id,true),value:avg?m.display.averageRPM:m.display.currentRPM,
+        label:id==='port'?tr('P','BB'):id==='starboard'?tr('S','SB'):String(i+1),
+        color:side?'var(--green)':'var(--red)'}
+    })
+    gauge($('motion'),avg?tr('Avg RPM','Snitt'):tr('Revs','Turtall'),revs[0]?.value,'RPM','var(--violet)',
+      Math.max(...engines.map(([,m])=>m.maxRPM||3800),1),true,0,speedLabel,revs.length===2?revs:null)
+  } else gauge($('motion'),avg?tr('Avg speed','Snittfart'):speedLabel,speed,'kn','var(--blue)',...speedLimits,1,'RPM')
+  const total=engines.reduce((sum,[,m])=>sum+(m.maxLPH||65),0)
+  gauge($('diesel'),avg?tr('Avg fuel','Snitt'):tr('Fuel flow','Diesel'),d[distanceMode?economy:rate],
+    distanceMode?per:lph,'var(--gold)',distanceMode?4:total,!distanceMode,distanceMode?2:1,distanceMode?lph:per)
 }
 let graphs=false,details=false,asTime=false
-const compact=matchMedia('(max-width: 600px)')
+const compact=matchMedia('(max-width: 740px), (orientation: portrait) and (max-width: 900px)')
+const shortPanel=matchMedia('(max-width: 740px) and (max-height: 680px)')
+shortPanel.onchange=()=>render()
 compact.onchange=()=>render()
 function duration(seconds) {
   const s=Math.round(seconds)
@@ -190,7 +366,7 @@ function sample() {
     rpm:[460,540,950,2480,2750,650,130]}
   live.engines.starboard.bins={load:[740,1720,4240,1050,210],fuel:[930,3770,2450,620,150,40,0],
     rpm:[410,510,900,2340,2970,670,160]}
-  if($('count').value==='1') {
+  if(prefs.count!=='2') {
     delete live.engines.starboard
     Object.assign(live.display,{currentLitresPerHour:11.1,currentLitresPerNM:11.1/12.4,
       fuelUsedLitres:21.2,averageLitresPerHour:21.2/2.25,averageLitresPerNM:21.2/24.8})
@@ -202,13 +378,26 @@ function sample() {
     socStart:62,socLatest:74.8,peakLPH:twin?36.4:18.5,idleTime:765,planingTime:5652,speedCoverage:100,rpmCoverage:100}
   for(const m of Object.values(live.engines))
     Object.assign(m,{peakRPM:3330,peakLoadPercent:97,peakLPH:18.5})
-  return {live,last:{...live,active:false,state:'finished',samples:live.samples.map(([t,...rest])=>[t-86400,...rest]),startTime:live.startTime-86400000,endTime:Date.now()-86400000}}
+  const logo=prefs.boat||'Trip Computer'
+  const profile={logo,scale:'Dynamic',secondEngine:'starboard'}
+  if(logo==='Scand'||logo==='Nord West') {
+    const scand=logo==='Scand'
+    Object.assign(profile,{scale:'Automatic',lowKnots:scand?10:15,gaugeKnots:scand?30:35,hysteresis:2})
+  }
+  if(prefs.hull && prefs.hull!=='Planing') {
+      Object.assign(live.details.limits,{hull:prefs.hull,planingKnots:0,speedBands:[3,6,9,15,23]})
+      live.details.planingTime=null
+      live.details.ranges=[[900,.25,.03],[900,1.2,.05],[1800,3.8,.12],[1800,6,.2],[2700,13.55,.6],[0,0,0]]
+        .map(([seconds,nm,share])=>({seconds,nm,litres:share*live.display.fuelUsedLitres,complete:true}))
+  }
+  return {profile,live,last:{...live,active:false,state:'finished',samples:live.samples.map(([t,...rest])=>[t-86400,...rest]),startTime:live.startTime-86400000,endTime:Date.now()-86400000}}
 }
 function render() {
   const day=document.documentElement.classList.contains('day')
-  $('count').ariaLabel=tr('Number of engines','Antall motorer')
-  $('count').options[0].textContent=tr('1 engine','1 motor')
-  $('count').options[1].textContent=tr('2 engines','2 motorer')
+  showLogo(prefs.boat||data?.profile?.logo)
+  $('settings').ariaLabel=tr('Settings','Innstillinger')
+  $('settings').title=$('settings').ariaLabel
+  $('settings').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0')
   $('live').textContent=tr('Overview','Oversikt')
   $('summary').textContent=tr('Last trip','Siste tur')
   $('details').textContent=tr('Trip data','Turdata')
@@ -238,8 +427,10 @@ function render() {
   $('distribution').hidden=!graphs||!r
   $('report').hidden=!details||!r
   $('panel').hidden=graphs||details||!r
-  $('engines').hidden=$('panel').hidden||compact.matches
-  $('mini').hidden=$('panel').hidden||!compact.matches
+  const focus=layout==='focus'||(layout==='auto'&&shortPanel.matches)
+  document.body.classList.toggle('focus',focus)
+  $('engines').hidden=$('panel').hidden||focus||compact.matches
+  $('mini').hidden=$('panel').hidden||focus||!compact.matches
   if(!$('mini').hidden) timeline(r,true)
   if(details && r) tripTables(r)
   if(graphs && r) plot(r)
@@ -247,18 +438,19 @@ function render() {
   $('action').hidden=summary||!r||demo
   $('note').textContent=demo?tr('Sample data · no connection to the boat','Eksempeldata · ingen forbindelse til båten'):''
   if(!r) return
-  const d=r.display, lph=no?'l/t':'L/h', per=no?'l/nm':'L/nm'
+  const d=r.display, lph=no?'L/t':'L/h', per='L/nm'
   const soc=d.socChangePercentagePoints
   const battery=soc==null?'':`<div class="metric battery"><span>${tr('SOC change','Endring i SOC')}</span><b style="color:${soc<0?'var(--gold)':'var(--green)'}">${soc>0?'+':''}${fmt(soc)} pp</b></div>`
   const rate=avg?'averageLitresPerHour':'currentLitresPerHour'
   const economy=avg?'averageLitresPerNM':'currentLitresPerNM'
   const label=avg?tr('Average','Snitt'):tr('Now','Nå')
-  $('panel').innerHTML=gauge(avg?tr('Avg speed','Snittfart'):tr('Speed','Fart'),avg?d.averageSpeedKnots:d.currentSpeedKnots,'kn','var(--blue)',24)+
-    `<div class="readout"><div><small>${tr('Distance','Distanse')}</small><div class="distance">${fmt(d.distanceNM,2)} <em>nm</em></div></div>
+  const speed=avg?d.averageSpeedKnots:d.currentSpeedKnots
+  instruments(r,avg,speed,rate,economy,lph,per)
+  const alternate=distanceMode?fmt(d[rate])+' '+lph:fmt(d[economy],2)+' '+per
+  $('readout').innerHTML=`<div><small>${tr('Distance','Distanse')}</small><div class="distance">${fmt(d.distanceNM,2)} <em>nm</em></div></div>
     <div><small>${tr('Trip time','Turtid')}</small><div class="elapsed">${d.tripTime}</div></div>
     <div class="metric"><span>${tr('Fuel used','Diesel brukt')}</span><b>${fmt(d.fuelUsedLitres)} L</b></div>
-    <div class="metric"><span>${tr('Economy','Forbruk')}</span><b>${fmt(d[economy],2)} ${per}</b></div>${battery}</div>`+
-    gauge(avg?tr('Avg fuel','Snitt totalt'):tr('Fuel flow','Diesel'),d[rate],lph,'var(--gold)',Object.values(r.engines).reduce((sum,m)=>sum+(m.maxLPH||65),0),true)
+    <div class="metric"><span>${tr('Economy','Forbruk')}</span><b>${alternate}</b></div>${battery}`
   const cell=(title,v,cls='')=>`<div><small>${title}</small><b class="${cls}">${v}</b></div>`
   const meter=(label,value,limit,digits,cls='')=>{
     const percent=value==null?0:Math.min(100,100*value/limit)
@@ -321,7 +513,7 @@ $('live').onclick=()=>{details=false;graphs=false;summary=false;render()}
 $('graphs').onclick=()=>{details=false;cursor=null;graphs=true;if(!data?.last)summary=false;render()}
 $('period').onclick=()=>{cursor=null;summary=!summary;render()}
 $('units').onclick=()=>{asTime=!asTime;render()}
-$('lang').onclick=()=>{no=!no;localStorage.tcLanguage=no?'no':'en';render()}
+$('lang').onclick=()=>{no=!no;localStorage.tcLanguage=no?'no':'en';configure(formValues());render()}
 $('theme').onclick=()=>{localStorage.tcDay=document.documentElement.classList.toggle('day');render()}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 $('hold').onclick=()=>send(data.live.state==='held'?'resume':'hold')
@@ -368,12 +560,20 @@ function tripTables(r) {
     [tr('Without GPS','Beregnet uten GPS'),number(d.fallbackDistanceNM,'nm',2)]
   ])
   const mode=table(tr('Estimated operating time','Anslått kjøretid'),[
-    [tr('On plane','I plan')+(limits.planingKnots?' ≥ '+number(limits.planingKnots,'kn'):''),time(x.planingTime)],
-    [tr('Share of trip on plane','Andel av turen i plan'),number(x.planingTime!=null&&r.tripTime?100*x.planingTime/r.tripTime:null,'%')],
+    ...(limits.planingKnots?[[tr('On plane','I plan')+(limits.planingKnots?' ≥ '+number(limits.planingKnots,'kn'):''),time(x.planingTime)],
+    [tr('Share of trip on plane','Andel av turen i plan'),number(x.planingTime!=null&&r.tripTime?100*x.planingTime/r.tripTime:null,'%')]]:[]),
     [tr('Idle','Tomgang')+(limits.idleRPM?' ≤ '+limits.idleRPM+' rpm':''),time(x.idleTime)],
     [tr('Speed coverage','Dekning av fartsdata'),number(x.speedCoverage,'%')],
     [tr('RPM coverage','Dekning av turtallsdata'),number(x.rpmCoverage,'%')]
   ])
+  const bounds=[0,...(limits.speedBands||[])]
+  const knots=v=>fmt(v,Number.isInteger(v)?0:1)
+  const ranges=x.ranges?table(tr('Speed bands','Fartsområder'),x.ranges.map((b,i)=>[
+    knots(bounds[i])+(bounds[i+1]?'–'+knots(bounds[i+1]):'+'),
+    time(b.seconds),number(b.nm,'',2),number(b.litres,'',2)+(b.litres!=null&&!b.complete?'*':'')
+  ]),['kn',tr('Time','Tid'),'nm','L'])+'<p class="rangeNote">'+
+    tr('Distance estimated from SOG.','Distanse beregnet fra fart over grunn.')+
+    (x.ranges.some(b=>!b.complete)?tr(' * Partial fuel data.',' * Ufullstendige forbruksdata.'):'')+'</p>':''
   const battery=table(tr('Battery','Batteri'),[
     [tr('SOC at departure','SOC ved avgang'),number(x.socStart,'%')],
     [finished?tr('Last SOC','Siste målte SOC'):tr('SOC now','SOC nå'),number(x.socLatest,'%')],
@@ -397,12 +597,12 @@ function tripTables(r) {
   const motors=Object.entries(r.engines)
   const engines=motors.map(([id,m])=>{
     const v=m.display
-    return table(engineName(id,motors.length>1)+' · '+v.runningTime+' · '+number(v.fuelUsedLitres,'L'),[
+    return table([engineName(id,motors.length>1),engineModel(id),v.runningTime].filter(Boolean).join(' · ')+' · '+number(v.fuelUsedLitres,'L'),[
       metric('RPM',v.currentRPM,v.averageRPM,m.peakRPM,0),
       metric(tr('Load','Belastning')+' · %',v.currentLoadPercent,v.averageLoadPercent,m.peakLoadPercent,0),
       metric(lph,v.currentLitresPerHour,v.averageLitresPerHour,m.peakLPH),
       metric('L/nm',v.currentLitresPerNM,v.averageLitresPerNM,null,2)
     ],columns)
   }).join('')
-  $('tables').innerHTML='<div>'+trip+mode+battery+'</div><div>'+flow+engines+costs+'</div>'
+  $('tables').innerHTML='<div>'+trip+mode+battery+ranges+'</div><div>'+flow+engines+costs+'</div>'
 }
