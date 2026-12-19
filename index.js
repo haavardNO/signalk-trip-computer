@@ -6,7 +6,17 @@ const {formatted,flatten}=require('./display')
 const now=()=>Date.now()/1000
 const choice=(title,...values)=>({type:'string',title,enum:values,default:values[0]})
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
+const ipsPath=side=>({type:'string',title:'Dock · '+side+' IPS angle path (radians, positive to starboard)',default:'',maxLength:180,pattern:'^([a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+)?$'})
 const properties={
+  dockBoat:choice('Dock · boat illustration','Auto','Scand 29 Baltic','Nord West 375 Coupé','Generic'),
+  dockDrive:choice('Dock · steering','Auto','Rudder','Twin IPS'),
+  ipsPort:ipsPath('port'),
+  ipsStarboard:ipsPath('starboard'),
+  startBattery:{type:'string',title:'Dock · start battery ID (voltage)',default:'fomleMonitor-second',pattern:'^[a-zA-Z0-9_-]+$'},
+  dockBattery:{type:'string',title:'Dock · DC battery ID (blank uses SOC bank)',default:'',pattern:'^[a-zA-Z0-9_-]*$'},
+  invertCurrent:{type:'boolean',title:'Dock · reverse battery current sign',default:false},
+  profileSource:choice('Boat profile source','Manual','Loggbok'),
+  loggbokBoatId:{type:'string',title:'Expected Loggbok boat ID (optional)',default:'',maxLength:100},
   boatName:{type:'string',title:'Boat name for Loggbok (optional)',default:'',maxLength:80},
   boatModel:{type:'string',title:'Boat make and model for Loggbok (optional)',default:'',maxLength:80},
   engineModel:choice('Engine model',...models),
@@ -24,7 +34,7 @@ const properties={
 for(const [key,[title,value,minimum,maximum]] of Object.entries(settings))
   properties[key]={type:'number',title,default:value,minimum,...(maximum==null?{}:{maximum})}
 
-const sharedFields=['boatName','boatModel','logo','engineModel','secondEngineModel']
+const sharedFields=['hull','boatName','boatModel','logo','engineModel','secondEngineModel']
 function sharedProfile(c) {
   const model=v=>v==='Unspecified'?null:v
   return {
@@ -36,7 +46,7 @@ function sharedProfile(c) {
   }
 }
 module.exports=app=>{
-  let computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
+  let dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
     description:'Beta · Automatic trip detection using GPS and engine data',
@@ -59,6 +69,7 @@ module.exports=app=>{
   }
   function update(data={},action) {
     const t=now()
+    sync?.apply()
     const before=computer.report(t)
     if(action) computer.command(t,action)
     else computer.input(t,data)
@@ -107,6 +118,7 @@ module.exports=app=>{
       paths.set(second+'load','legacyLoad2')
     }
     if(opt.battery) paths.set('electrical.batteries.'+opt.battery+'.capacity.stateOfCharge','soc')
+    dock=new (require('./dock'))({...opt,dockBattery:opt.dockBattery||opt.battery||'fomleMonitor'})
     const dir=app.getDataDirPath()
     fs.mkdirSync(dir,{recursive:true})
     const mode=opt.twin?'.'+opt.engine+'.'+opt.secondEngine:''
@@ -117,7 +129,7 @@ module.exports=app=>{
     const stamps={}
     try {
       app.subscriptionmanager.subscribe({context:'vessels.self',
-        subscribe:Array.from(paths.keys(),path=>({path,policy:'instant',minPeriod:200}))},
+        subscribe:Array.from(new Set([...paths.keys(),...dock.paths.keys()]),path=>({path,policy:'instant',minPeriod:200}))},
       unsubs,e=>app.setPluginError(String(e)),delta=>{
         if(!computer) return
         for(const u of delta.updates||[]) {
@@ -125,6 +137,7 @@ module.exports=app=>{
           if(!Number.isFinite(stamp)||stamp<t-opt.timeout||stamp>t+5) continue
           const data={}
           for(const {path,value} of u.values||[]) {
+            dock.input(path,value,stamp,t)
             const key=paths.get(path)
             if(key && !(stamp<stamps[key])) {
               data[key]=value
@@ -141,11 +154,16 @@ module.exports=app=>{
         }
       })
       update()
-      timer=setInterval(()=>update(),1000)
+      if(opt.profileSource==='Loggbok') {
+        sync=require('./loggbok').syncProfile(app,computer,opt,()=>publish(now()))
+      }
+      timer=setInterval(()=>{dock.read(now());update()},1000)
       app.setPluginStatus('Publishing to '+prefix)
     } catch(e) { plugin.stop(); throw e }
   }
   plugin.stop=()=>{
+    sync?.stop()
+    sync=null
     clearInterval(timer)
     unsubs.splice(0).forEach(f=>f())
     if(computer) {
@@ -159,6 +177,7 @@ module.exports=app=>{
       res.set('Cache-Control','no-store').json(sharedProfile(computer.c)):res.sendStatus(503))
     if(canShare) router.access('admin').post('/profile',(req,res)=>{
       if(!computer) return res.sendStatus(503)
+      if(computer.sync) return res.sendStatus(409)
       if(!req.is('application/json')) return res.sendStatus(415)
       const current=computer
       const keys=Object.keys(req.body||{})
@@ -169,7 +188,7 @@ module.exports=app=>{
       })) return res.sendStatus(400)
       const configuration=app.readPluginOptions()?.configuration
       if(!configuration) return res.sendStatus(409)
-      // Only update descriptive fields. Never change sensor subscriptions here.
+      // Trips capture hull settings in begin(). Sensor subscriptions stay unchanged.
       app.savePluginOptions({...configuration,...req.body},err=>{
         if(err) return res.sendStatus(500)
         if(computer!==current) return res.sendStatus(409)
@@ -178,13 +197,19 @@ module.exports=app=>{
         res.json(sharedProfile(current.c))
       })
     })
+    router.get('/dock',(req,res)=>computer?
+      res.set('Cache-Control','no-store').json({...dock.read(now()),profile:{
+        boatModel:computer.c.boatModel,logo:computer.c.logo,dockBoat:computer.c.dockBoat,
+        dockDrive:computer.c.dockDrive,ipsReady:!!(computer.c.ipsPort&&computer.c.ipsStarboard)
+      }}):res.sendStatus(503))
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       const opt=computer.c
       const t=now(), last=computer.dashboard(t,true)
       res.set('Cache-Control','no-store').json({
         profile:{
-          canShare,boatName:opt.boatName,boatModel:opt.boatModel,
+          dockBoat:opt.dockBoat,dockDrive:opt.dockDrive,source:opt.profileSource,sync:computer.sync,imported:!!computer.profileSnapshot,
+          canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,boatName:opt.boatName,boatModel:opt.boatModel,
           logo:opt.logo,hull:opt.hull,engineCount:opt.engineCount,engine:opt.engine,secondEngine:opt.secondEngine,
           engineModel:opt.engineModel,secondEngineModel:opt.secondEngineModel,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis

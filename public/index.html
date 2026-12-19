@@ -7,17 +7,34 @@
 <title>Trip Computer · Signal K</title>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
+<script src="dock-view.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header>
 <div class="brand"><img id="logo" src="icon.png" alt=""><span>Trip Computer</span></div>
-<nav><button id="live"></button><button id="details"></button><button id="graphs"></button><button id="summary"></button></nav>
+<nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button></nav>
 <div class="tools"><button id="settings" aria-haspopup="dialog"></button><button id="theme"></button><button id="full"></button></div>
 </header>
 <main>
 <section id="bar"><span id="state"></span><span id="mode"></span><span id="clock"></span></section>
 <section id="warning" role="status" hidden></section>
+<section id="fdock" hidden><div class="fd-dock">
+<button type="button" id="dockInstrument" aria-haspopup="dialog"></button>
+<div class="fd-part fd-line">
+<div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="#48e4ea" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M14 2L4 14H11L10 22L20 9H13Z"/></svg><div><div class="fd-label">DC-strøm</div><div class="fd-sub" data-out="charge"></div></div></div>
+<div class="fd-value" style="color:var(--aqua)"><span data-out="current"></span> <span class="fd-unit">A</span></div>
+</div>
+<div class="fd-part fd-trend" style="color:var(--amber)">
+<div class="fd-line"><div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M5 4h4m6 0h4M5 14h5m4 0h5m-2.5-2.5v5"/></svg><div><div class="fd-label">Startbatteri</div><div class="fd-sub" data-out="voltNote"></div></div></div><div class="fd-value"><span data-out="volt"></span> <span class="fd-unit">V</span></div></div>
+<svg viewBox="0 0 370 87" id="fd-volt" role="img"></svg>
+</div>
+<div class="fd-part fd-trend" style="color:var(--sea)">
+<div class="fd-line"><div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 5q3-3 6 0t6 0 6 0 4 0M12 9v12m-5-5 5 5 5-5"/></svg><div><div class="fd-label">Dybde under giver</div><div class="fd-sub" data-out="depthNote"></div></div></div><div class="fd-value"><span data-out="depth"></span> <span class="fd-unit">m</span></div></div>
+<svg viewBox="0 0 370 87" id="fd-depth" role="img"></svg>
+</div>
+</div>
+<div class="fd-set" hidden role="group" aria-label="Simulert manøver"><button>Inn mot kai</button><button>Finmanøver</button><button>Fortøyd</button></div></section>
 <section id="distribution" hidden>
 <div class="chartbar"><h2 id="charttitle"></h2><nav><button id="timeline"></button><button id="histogram"></button></nav><button id="period"></button><button id="units"></button></div>
 <div id="charts"></div><p id="explanation"></p>
@@ -41,6 +58,8 @@
 <div class="prefhead"><h2 id="prefTitle"></h2><button type="button" id="lang"></button></div>
 <label><span id="layoutLabel"></span><select id="layout"></select></label>
 <label><span id="logoLabel"></span><select id="boat"></select></label>
+<label><span id="dockBoatLabel"></span><select id="dockBoat"></select></label>
+<label><span id="dockDriveLabel"></span><select id="dockDrive"></select></label>
 <label><span id="hullLabel"></span><select id="hull"></select></label>
 <label><span id="countLabel"></span><select id="count"></select></label>
 <label><span id="modelLabel"></span><select id="model"></select></label>
@@ -57,4 +76,5 @@
 <div class="prefactions"><button value="cancel" id="dismiss"></button><button value="save" id="savePrefs"></button></div>
 </form>
 </dialog>
+<dialog id="dockZoom"><div></div><form method="dialog"><button id="dockClose">OK</button></form></dialog>
 </body></html>

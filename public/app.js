@@ -11,19 +11,23 @@ const names=()=>({active:tr('Underway','På tur'),held:tr('Auto-stop off','Autos
 const icon=d=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="'+d+'"/></svg>'
 const query=new URLSearchParams(location.search)
 const storageKey=demo?'tcDemoSettings':'tcDisplaySettings'
-let prefs={}
+let prefs={},initialHull
 try {prefs=JSON.parse(localStorage.getItem(storageKey))||{}} catch {}
 if(demo) {
   if(query.has('boat')) {
     prefs.boat=query.get('boat')
-    prefs.hull=prefs.boat==='Scand'?'Semi-displacement':'Planing'
+    prefs.hull??=prefs.boat==='Scand'?'Semi-displacement':'Planing'
   }
   if(query.has('twin')) prefs.count='2'
 }
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
-const fields=['layout','boat','hull','count','model','secondModel']
-function engineModel(id) {
+const fields=['layout','dockBoat','dockDrive','boat','hull','count','model','secondModel']
+function engineModel(id,snapshot) {
+  // Profile text may come from a free-text field in Loggbok.
+  const safe=value=>!value||value==='Unspecified'?'':String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+  if(snapshot!=null) return safe(snapshot)
   const p=data?.profile||{}
+  if(p.sync) return safe(id===p.secondEngine && p.secondEngineModel!=='Same as first'?p.secondEngineModel:p.engineModel)
   const first=prefs.model||p.engineModel
   const second=prefs.secondModel||p.secondEngineModel
   const model=id===p.secondEngine && second && second!=='Same as first'?second:first
@@ -34,6 +38,22 @@ function prefLabels() {
   $('secondRow').hidden=!twin
   $('modelLabel').textContent=twin?tr('Engine 1','Motor 1'):tr('Engine model','Motortype')
   $('secondLabel').textContent=tr('Engine 2','Motor 2')
+}
+function sourceText(p) {
+  const s=p?.sync
+  if(!s) return ''
+  const states={
+    auth:tr('Access denied','Tilgang avvist'),
+    offline:tr('Unavailable','Ikke tilgjengelig'),
+    unsupported:tr('Profile API unavailable','Profil-API mangler eller er ugyldig'),
+    waiting:tr('Connecting','Kobler til'),
+    count:tr('Check engine count','Kontroller antall motorer'),
+    mapping:tr('Check engine mapping','Kontroller motorkobling'),
+    boat:tr('Check boat ID','Kontroller båt-ID'),
+    ok:s.pending?tr('Next trip','Fra neste tur'):tr('Connected','Tilkoblet')
+  }
+  return ['Loggbok',states[s.state],p.imported?p.boatName:tr('Manual fallback','Manuelt oppsett'),
+    p.boatModel,s.syncedAt?tr('Synced ','Synkronisert ')+stamp(s.syncedAt):''].filter(Boolean).join(' · ')
 }
 function configure(values) {
   const profile=data?.profile||{}
@@ -48,11 +68,21 @@ function configure(values) {
   const inherit=key=>demo?[]:[['',server+' · '+(profile[key]||'—')]]
   const types=models.map(m=>[m,m==='Unspecified'?tr('Unspecified','Ikke angitt'):m])
   options('boat',[...inherit('logo'),['Trip Computer'],['Scand'],['Nord West'],['None',tr('No logo','Uten logo')]],values.boat)
-  options('hull',[['Planing',tr('Planing','Planende')],['Semi-displacement',tr('Semi-displacement','Halvplaner')],['Displacement',tr('Displacement','Deplasement')]],demo?values.hull:profile.hull)
+  $('dockBoatLabel').textContent=tr('Dock · boat illustration','Dock · båtfigur')
+  $('dockDriveLabel').textContent=tr('Dock · steering','Dock · styring')
+  const auto=['Auto',tr('Automatic','Automatisk')]
+  options('dockBoat',[...inherit('dockBoat'),auto,['Scand 29 Baltic'],['Nord West 375 Coupé'],['Generic',tr('Generic','Standardbåt')]],values.dockBoat)
+  options('dockDrive',[...inherit('dockDrive'),auto,['Rudder',tr('Rudder','Ror')],['Twin IPS','2 × Volvo Penta IPS']],values.dockDrive)
+  options('hull',[['Planing',tr('Planing','Planende')],['Semi-displacement',tr('Semi-displacement','Halvplaner')],['Displacement',tr('Displacement','Deplasement')]],values.hull)
   options('count',[['1',tr('1 engine','1 motor')],['2',tr('2 engines','2 motorer')]],demo?values.count:String(profile.engineCount))
-  $('count').disabled=$('hull').disabled=!demo
+  $('count').disabled=!demo
+  $('hull').disabled=!demo && !profile.canSetHull
   options('model',[...inherit('engineModel'),...types],values.model)
   options('secondModel',[...inherit('secondEngineModel'),['Same as first',tr('Same as first','Samme som motor 1')],...types],values.secondModel)
+  for(const id of ['boat','model','secondModel']) {
+    $(id).disabled=!!profile.sync
+    if(profile.sync) $(id).value=''
+  }
   $('prefTitle').textContent=tr('Boat and engines','Båt og motorer')
   $('logoLabel').textContent=tr('Logo','Logo')
   $('hullLabel').textContent=tr('Hull type','Båttype')
@@ -60,20 +90,20 @@ function configure(values) {
   $('dismiss').textContent=tr('Cancel','Avbryt')
   $('savePrefs').textContent=tr('Save','Lagre')
   $('shareBox').hidden=demo||!profile.canShare
-  $('shareLabel').textContent=tr('Save to Signal K for Loggbok and all displays','Lagre i Signal K for Loggbok og alle skjermer')
+  $('shareLabel').textContent=tr('Share name, logo and engine models via Signal K','Del navn, logo og motortyper via Signal K')
   $('nameLabel').textContent=tr('Boat name','Båtnavn')
   $('makeLabel').textContent=tr('Boat make and model','Båtmerke og modell')
-  $('prefHint').textContent=demo?tr('Demo settings only.','Valgene gjelder bare demoen.'):
-    tr('Logo and model apply to this device. Change hull type and engine count in Signal K → Plugin Config.',
-       'Logo og motortype gjelder denne enheten. Endre båttype og antall motorer i Signal K → Plugin Config.')
-  prefLabels()
-  shareHint()
-}
-function shareHint(){
   $('identity').hidden=!$('share').checked
-  if($('share').checked) $('prefHint').textContent=tr(
-    'Requires admin access. Shared settings are available to Signal K clients. Use Plugin Config for hull and engine count.',
-    'Krever administratortilgang. Felles valg kan leses av Signal K-klienter. Båttype og antall motorer endres i Plugin Config.')
+  $('prefHint').textContent=demo?tr('Demo settings only.','Valgene gjelder bare demoen.'):
+    profile.canSetHull?tr('Hull type is saved in Signal K for all displays from the next trip. Requires admin access. Change engine count in Plugin Config.',
+      'Båttype lagres i Signal K for alle skjermer fra neste tur. Krever administratortilgang. Endre antall motorer i Plugin Config.'):
+    tr('Change hull type and engine count in Signal K → Plugin Config.',
+      'Endre båttype og antall motorer i Signal K → Plugin Config.')
+  if(profile.sync) $('prefHint').textContent=sourceText(profile)+' · '+tr('Change source in Plugin Config.','Bytt kilde i Plugin Config.')
+  if($('share').checked) $('prefHint').textContent+=tr(
+    ' Shared settings require admin access and are visible to Signal K clients.',
+    ' Deling krever administratortilgang og gjør valgene synlige for Signal K-klienter.')
+  prefLabels()
 }
 $('share').onchange=()=>configure(formValues())
 const formValues=()=>Object.fromEntries(fields.map(id=>[id,$(id).value]))
@@ -83,35 +113,47 @@ $('settings').onclick=()=>{
   $('prefError').hidden=true
   $('boatName').value=data?.profile?.boatName||''
   $('boatModel').value=data?.profile?.boatModel||''
-  configure(prefs)
+  initialHull=demo?prefs.hull:data?.profile?.hull
+  configure({...prefs,hull:initialHull})
   $('preferences').returnValue=''
   $('preferences').showModal()
 }
 $('prefs').onsubmit=async e=>{
   if(e.submitter?.value!=='save') return
   const selected=formValues()
-  if(!demo && $('share').checked) {
+  const share=!demo && $('share').checked
+  const changeHull=!demo && !$('hull').disabled && selected.hull!==initialHull
+  if(share || changeHull) {
     e.preventDefault()
     if($('savePrefs').disabled) return
-    const patch={boatName:$('boatName').value.trim(),boatModel:$('boatModel').value.trim()}
-    if(selected.boat) patch.logo=selected.boat
-    if(selected.model) patch.engineModel=selected.model
-    if(selected.count==='2' && selected.secondModel) patch.secondEngineModel=selected.secondModel
+    const patch=changeHull?{hull:selected.hull}:{}
+    if(share) {
+      patch.boatName=$('boatName').value.trim()
+      patch.boatModel=$('boatModel').value.trim()
+      if(selected.boat) patch.logo=selected.boat
+      if(selected.model) patch.engineModel=selected.model
+      if(selected.count==='2' && selected.secondModel) patch.secondEngineModel=selected.secondModel
+    }
     $('savePrefs').disabled=$('dismiss').disabled=true
     try {
       const response=await fetch(api+'profile',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(patch),signal:AbortSignal.timeout?.(6000)})
       if(!response.ok) throw Error()
-      await response.json()
+      const saved=await response.json()
+      if(changeHull && saved.hull!==selected.hull) throw Error()
       if(data) Object.assign(data.profile,patch)
       $('preferences').close()
-      prefs={}
     } catch {
       $('prefError').hidden=false
       $('prefError').textContent=tr('Save not confirmed. Check Signal K and admin access.','Lagring ikke bekreftet. Sjekk Signal K og administratortilgang.')
       return
     } finally { $('savePrefs').disabled=$('dismiss').disabled=false }
-  } else prefs=selected
+  }
+  if(!data?.profile?.sync) prefs=share?{}:selected
+  // Dock presentation overrides stay on this device even with a shared boat profile.
+  prefs.dockBoat=selected.dockBoat
+  prefs.dockDrive=selected.dockDrive
+  if(!demo) delete prefs.hull
   layout=selected.layout
   localStorage.tcLayout=layout
   delete prefs.layout
@@ -212,7 +254,7 @@ function instruments(r,avg,speed,rate,economy,lph,per) {
   gauge($('diesel'),avg?tr('Avg fuel','Snitt'):tr('Fuel flow','Diesel'),d[distanceMode?economy:rate],
     distanceMode?per:lph,'var(--gold)',distanceMode?4:total,!distanceMode,distanceMode?2:1,distanceMode?lph:per)
 }
-let graphs=false,details=false,asTime=false
+let docking=false,graphs=false,details=false,asTime=false
 const compact=matchMedia('(max-width: 740px), (orientation: portrait) and (max-width: 900px)')
 const shortPanel=matchMedia('(max-width: 740px) and (max-height: 680px)')
 shortPanel.onchange=()=>render()
@@ -394,7 +436,7 @@ function sample() {
 }
 function render() {
   const day=document.documentElement.classList.contains('day')
-  showLogo(prefs.boat||data?.profile?.logo)
+  showLogo(data?.profile?.sync?data.profile.logo:prefs.boat||data?.profile?.logo)
   $('settings').ariaLabel=tr('Settings','Innstillinger')
   $('settings').title=$('settings').ariaLabel
   $('settings').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0')
@@ -404,7 +446,10 @@ function render() {
   $('details').setAttribute('aria-pressed',details)
   $('graphs').textContent=tr('Charts','Grafer')
   $('graphs').setAttribute('aria-pressed',graphs)
-  $('live').setAttribute('aria-pressed',!summary&&!graphs&&!details)
+  $('dock').setAttribute('aria-pressed',docking)
+  $('fdock').hidden=!docking
+  document.querySelector('footer').hidden=docking
+  $('live').setAttribute('aria-pressed',!docking&&!summary&&!graphs&&!details)
   $('summary').setAttribute('aria-pressed',summary&&!graphs&&!details)
   $('lang').textContent=no?'EN':'NO'
   document.documentElement.lang=no?'nb':'en'
@@ -422,11 +467,21 @@ function render() {
   $('clock').textContent=r?.startTime?stamp(r.startTime)+(r.endTime?' – '+stamp(r.endTime):''):''
   const warn=error||(!offline && r?.tripTime>10 && r.fuelCoverage<0.999?
     tr('Incomplete fuel data','Ufullstendige drivstoffdata')+' · '+fmt(r.display.fuelCoveragePercent,1)+' %':'')
-  $('warning').hidden=!warn
-  $('warning').textContent=warn
+  const sync=data?.profile?.sync
+  const issue=sync && sync.state!=='ok'?sourceText(data.profile):''
+  $('warning').hidden=!warn&&!issue
+  $('warning').textContent=[warn,issue].filter(Boolean).join(' · ')
   $('distribution').hidden=!graphs||!r
   $('report').hidden=!details||!r
-  $('panel').hidden=graphs||details||!r
+  $('panel').hidden=docking||graphs||details||!r
+  if(docking) {
+    $('warning').hidden=true
+    $('state').textContent=dockError?tr('Disconnected','Frakoblet'):demo?tr('Simulated','Simulert'):'Dock'
+    $('state').className=dockError?'idle':''
+    $('clock').textContent=''
+    drawDock()
+    return
+  }
   const focus=layout==='focus'||(layout==='auto'&&shortPanel.matches)
   document.body.classList.toggle('focus',focus)
   $('engines').hidden=$('panel').hidden||focus||compact.matches
@@ -473,7 +528,7 @@ function render() {
   $('action').disabled=$('hold').disabled=busy||offline
 }
 async function load() {
-  if(demo||busy||pending) return
+  if(docking||demo||busy||pending) return
   pending=true
   try {
     const res=await fetch(api+'dashboard',{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
@@ -506,11 +561,11 @@ async function send(action) {
     error=tr('Command not confirmed. Check trip status.','Kommando ikke bekreftet. Sjekk turstatus.')
   } finally {busy=false;render();load()}
 }
-$('details').onclick=()=>{graphs=false;details=true;if(!data?.last)summary=false;render()}
+$('details').onclick=()=>{leaveDock();graphs=false;details=true;if(!data?.last)summary=false;render()}
 $('switchTrip').onclick=()=>{summary=!summary;cursor=null;render()}
-$('summary').onclick=()=>{details=false;graphs=false;summary=true;render()}
-$('live').onclick=()=>{details=false;graphs=false;summary=false;render()}
-$('graphs').onclick=()=>{details=false;cursor=null;graphs=true;if(!data?.last)summary=false;render()}
+$('summary').onclick=()=>{leaveDock();details=false;graphs=false;summary=true;render()}
+$('live').onclick=()=>{leaveDock();details=false;graphs=false;summary=false;render()}
+$('graphs').onclick=()=>{leaveDock();details=false;cursor=null;graphs=true;if(!data?.last)summary=false;render()}
 $('period').onclick=()=>{cursor=null;summary=!summary;render()}
 $('units').onclick=()=>{asTime=!asTime;render()}
 $('lang').onclick=()=>{no=!no;localStorage.tcLanguage=no?'no':'en';configure(formValues());render()}
@@ -528,6 +583,41 @@ $('action').onclick=()=>{
   dialog.showModal()
 }
 dialog.onclose=()=>{if(dialog.returnValue==='ok')send(command);else command=''}
+let dockProfile=null,dockData=null,dockError=false,dockTimer,dockRequest,scenario=1
+function leaveDock(){
+  if(!docking)return
+  docking=false
+  clearTimeout(dockTimer)
+  dockRequest?.abort()
+  dockData=null
+  if(!demo){data=null;load()}
+}
+async function pollDock(){
+  const controller=dockRequest=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),1800)
+  try {
+    const result=await fetch(api+'dock',{cache:'no-store',signal:controller.signal})
+    if(!result.ok) throw Error()
+    const payload=await result.json()
+    if(dockRequest!==controller||!docking)return
+    dockProfile=payload.profile
+    dockData=payload
+    dockError=false
+  } catch {
+    if(dockRequest!==controller||!docking)return
+    dockData=null
+    dockError=true
+  } finally {clearTimeout(timeout)}
+  render()
+  dockTimer=setTimeout(pollDock,500)
+}
+$('dock').onclick=()=>{
+  if(docking)return
+  docking=true
+  summary=graphs=details=dockError=false
+  render()
+  if(!demo)pollDock()
+}
 document.documentElement.classList.toggle('day',localStorage.tcDay==='true')
 if(demo) data=sample()
 render()
@@ -597,7 +687,7 @@ function tripTables(r) {
   const motors=Object.entries(r.engines)
   const engines=motors.map(([id,m])=>{
     const v=m.display
-    return table([engineName(id,motors.length>1),engineModel(id),v.runningTime].filter(Boolean).join(' · ')+' · '+number(v.fuelUsedLitres,'L'),[
+    return table([engineName(id,motors.length>1),engineModel(id,m.profileModel),v.runningTime].filter(Boolean).join(' · ')+' · '+number(v.fuelUsedLitres,'L'),[
       metric('RPM',v.currentRPM,v.averageRPM,m.peakRPM,0),
       metric(tr('Load','Belastning')+' · %',v.currentLoadPercent,v.averageLoadPercent,m.peakLoadPercent,0),
       metric(lph,v.currentLitresPerHour,v.averageLitresPerHour,m.peakLPH),
@@ -605,4 +695,72 @@ function tripTables(r) {
     ],columns)
   }).join('')
   $('tables').innerHTML='<div>'+trip+mode+battery+ranges+'</div><div>'+flow+engines+costs+'</div>'
+}
+
+function dockDemo(){
+const data=[
+[2.4,-16,72,1050,[14.1,14.14,14.08,13.96,13.94,13.9,13.82,13.92,13.86,13.87,13.8],[9.2,8.6,8.5,8.3,7.5,7.1,6.9,6,5.4,5.2,4.8]],
+[0.8,12,58,780,[13.97,13.94,13.89,13.91,13.8,13.73,13.52,13.27,13.38,13.58,13.62],[5.7,5.3,5.2,4.5,4.2,3.5,3.4,3.2,3.1,2.9,2.8]],
+[0,0,-6,0,[13.58,13.62,13.59,13.55,13.62,13.56,13.57,12.97,12.86,12.81,12.78],[3.2,3,2.8,2.7,2.6,2.7,2.6,2.5,2.5,2.5,2.5]]]
+
+  const [speed,angle,current,,v,d]=data[scenario]
+  const [ipsPort,ipsStarboard]=[[-16,-14],[-12,18],[0,0]][scenario]
+  return {speed,angle,current,ipsPort,ipsStarboard,volt:v.at(-1),depth:d.at(-1),rows:v.map((x,i)=>[9*i-90,x,d[i]])}
+}
+function drawDock(){
+  const host=$('fdock'),q=s=>host.querySelector(s),out=k=>q('[data-out="'+k+'"]')
+  const d=demo?dockDemo():dockData||{rows:[]}
+  q('.fd-set').hidden=!demo
+  host.querySelectorAll('.fd-set button').forEach((b,i)=>{
+    b.textContent=(no?['Inn mot kai','Finmanøver','Fortøyd']:['Approach','Manoeuvre','Moored'])[i]
+    b.setAttribute('aria-pressed',i===scenario)
+    b.onclick=()=>{scenario=i;drawDock()}
+  })
+  const profile={...data?.profile,...dockProfile}
+  if(demo&&profile.logo==='Trip Computer') profile.logo='Scand'
+  const selection=dockSelection(profile,prefs)
+  const instrument=$('dockInstrument'), zoom=$('dockZoom')
+  const markup=dockInstrumentSvg(d,selection,document.documentElement.classList.contains('day'),tr,fmt)
+  const title=selection.boat+' · '+(selection.ips?'2 × IPS':tr('Rudder','Ror'))
+  instrument.innerHTML=markup
+  instrument.title=tr('Enlarge','Forstørr')+' · '+title
+  zoom.setAttribute('aria-label',title)
+  $('dockClose').textContent=tr('Close','Lukk')
+  const enlarge=()=>{
+    zoom.querySelector('div').innerHTML=markup.replace('0 54 380 342',selection.ips?'241 56 118 332':'253 60 98 278').replaceAll('id="','id="zoom-').replaceAll('url(#','url(#zoom-')
+  }
+  instrument.onclick=()=>{enlarge();zoom.showModal()}
+  if(zoom.open) enlarge()
+  if(selection.ips && d.profile?.ipsReady===false){
+    $('warning').hidden=false
+    $('warning').textContent=tr('Set both IPS angle paths in Plugin Config.','Angi begge IPS-vinkelstiene i Plugin Config.')
+  }
+  host.querySelectorAll('.fd-label').forEach((el,i)=>el.textContent=(no?
+    ['DC-strøm','Startbatteri','Dybde under giver']:
+    ['DC current','Start battery','Depth below transducer'])[i])
+  out('current').textContent=(d.current>0?'+':'')+fmt(d.current,0)
+  out('charge').textContent=d.current==null?'—':d.current>0?tr('Charging','Lading'):d.current<0?tr('Discharging','Utlading'):tr('Balanced','Balanse')
+  const text=(x,y,t,c='var(--dim)',align='middle',n=13)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+align+'" font-size="'+n+'" fill="'+c+'">'+t+'</text>'
+const line=(x,y,x2,y2,c,w=1)=>'<path d="M'+x+' '+y+'L'+x2+' '+y2+'" stroke="'+c+'" stroke-width="'+w+'"/>'
+  for(const [key,col,unit,dec] of [['volt',1,'V',2],['depth',2,'m',1]]){
+    const rows=[...d.rows,[0,d.volt,d.depth]]
+    const vals=rows.map(row=>row[col]).filter(Number.isFinite)
+    const low=Math.min(...vals),high=Math.max(...vals)
+    const span=Math.max(high-low,key==='volt'?.2:.5)
+    const bottom=Math.max(0,(low+high-span)/2)
+    out(key).textContent=fmt(d[key],dec)
+    out(key+'Note').textContent=vals.length?'Min · 90 s   '+fmt(low,dec)+' '+unit:tr('No readings','Ingen målinger')
+    let path='',prev=null
+    for(const row of rows){
+      if(!Number.isFinite(row[col])){prev=null;continue}
+      const x=8+354*(1+row[0]/90),y=56-48*(row[col]-bottom)/span
+      path+=(prev!=null&&row[0]-prev<=(demo?10:2.5)?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)+'l0.01 0'
+      prev=row[0]
+    }
+    const svg=$('fd-'+key)
+    svg.setAttribute('aria-label',out(key+'Note').textContent)
+    svg.innerHTML=[8,32,56].map(y=>line(8,y,362,y,'var(--edge)')).join('')+
+      '<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none" d="'+path+'"/>'+
+      text(8,80,'−90 s','var(--dim)','start')+text(185,80,'−45 s')+text(362,80,tr('Now','Nå'),'var(--dim)','end')
+  }
 }

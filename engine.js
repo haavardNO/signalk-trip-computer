@@ -75,6 +75,10 @@ class Computer {
     this.c={hull:'Planing',speedBands:[3,6,9,15,23],battery:'fomleMonitor',...defaults,...options}
     this.s={}
     this.trip=saved.trip || null
+    if(this.c.profileSource==='Loggbok' && this.trip?.vesselProfile) {
+      this.profileSnapshot=this.trip.vesselProfile
+      Object.assign(this.c,this.profileSnapshot)
+    }
     this.last=saved.last || null
     this.hold=!!(this.trip && saved.hold)
     this.known=!!this.trip
@@ -92,7 +96,7 @@ class Computer {
     const planingKnots=hull==='Planing'?this.c.planingKnots:0
     const speedBands=hull==='Planing'?null:this.c.speedBands
     const ranges=speedBands && Array.from({length:speedBands.length+1},()=>({seconds:0,metres:0,litres:0,fuelSeconds:0}))
-    return {...empty(t),limits:{hull,planingKnots,idleRPM,dieselPrice,rpm,speedBands},ranges,
+    return {...empty(t),vesselProfile:this.profileSnapshot,limits:{hull,planingKnots,idleRPM,dieselPrice,rpm,speedBands},ranges,
       planingTime:0,speedTime:0,idleTime:0,rpmTime:0,peaks:{}}
   }
   capture(a,t) {
@@ -363,6 +367,7 @@ class Computer {
     if(!report) return null
     const trip=lastOnly?this.last:this.trip||this.last
     const scaled=(v,f)=>v==null?null:v*f
+    const vessel=trip?.vesselProfile
     const limits=trip?.limits
     const sameBank=trip?.bank===this.c.battery
     const cost=limits?.dieselPrice && report.fuelUsed!=null?report.fuelUsed*1000*limits.dieselPrice:null
@@ -385,8 +390,13 @@ class Computer {
     for(const [id,engine] of Object.entries(report.engines)) {
       const stats=this.c.twin && id===secondId?trip?.second:trip
       const second=this.c.twin && id===secondId
+      if(vessel) engine.profileModel=second?vessel.secondEngineModel:vessel.engineModel
       engine.maxRPM=(second && this.c.secondMaxRPM)||this.c.maxRPM
       engine.maxLPH=(second && this.c.secondMaxLPH)||this.c.maxLPH
+      if(vessel) {
+        engine.maxRPM=second?vessel.secondMaxRPM:vessel.maxRPM
+        engine.maxLPH=second?vessel.secondMaxLPH:vessel.maxLPH
+      }
       engine.bins=stats?.bins||{}
       const suffix=second?'2':''
       engine.peakRPM=scaled(trip?.peaks?.['rpm'+suffix],60)

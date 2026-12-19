@@ -256,3 +256,41 @@ button.gauge{min-width:0;width:100%;border:0;border-radius:0;touch-action:manipu
  #engines:has(.engine+.engine){margin-block:.55em;gap:.55em}
  #engines:has(.engine+.engine) .engine{padding-block:.8em}
 }
+
+/* Dock instruments */
+#fdock{--aqua:var(--blue);--amber:var(--gold);--dim:var(--muted);--edge:var(--line);--sea:#65bcff;--dock-bg:#05121f}
+.day #fdock{--sea:#0068aa;--dock-bg:#fff}
+.fd-dock{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(6,1fr);background:var(--dock-bg);border-radius:16px;padding:.5em 1.3em;column-gap:2em;height:clamp(420px,calc(100dvh - 200px),800px);font-size:clamp(14px,min(1.6vw,2.8dvh),26px)}
+.fd-part{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.fd-part{border-top:1px solid var(--edge);grid-column:1}
+.fd-part.fd-line{grid-row:6;flex-direction:row}
+.fd-trend{grid-column:2;grid-row:1/4;border:0}
+.fd-trend+.fd-trend{grid-row:4/7;border-top:1px solid var(--edge)}
+.fd-line,.fd-name,.fd-set{display:flex;align-items:center;justify-content:space-between;gap:.5em}
+.fd-name svg{width:1.4em;height:1.4em}
+.fd-sub{font-size:.85em;color:var(--dim);line-height:1.5}
+.fd-unit{font-size:.49em;color:var(--dim);font-weight:500;letter-spacing:0}
+.fd-value{font-size:2.35em;font-weight:650;letter-spacing:-.04em;white-space:nowrap}
+.fd-label{color:var(--ink);font-weight:550}
+.fd-part>svg{display:block;width:100%;min-height:0;max-height:75%}
+.fd-set{margin:.45em auto;width:min(100%,520px);gap:2px}
+.fd-set button{flex:1;font-size:.9em;padding:.2em}
+.fd-set button[aria-pressed=true]{color:var(--blue);border-color:var(--blue)}
+@media(max-width:1050px){header nav button{padding-inline:.36em}}
+@media(max-width:740px),(orientation:portrait){
+ .fd-dock{display:flex;flex-direction:column;justify-content:space-evenly;gap:.3em;height:auto;min-height:calc(100dvh - 215px);padding:.35em 4%;font-size:clamp(14px,min(4.1vw,2.3dvh),23px)}
+ .fd-part{padding-top:.6em}
+ .fd-trend{border-top:1px solid var(--edge)}
+ .fd-trend>svg{height:min(21vw,10.5dvh)}
+ .fd-value{font-size:2.18em}
+}
+@media(max-width:600px){header nav button{padding:0 .15em;font-size:clamp(11px,3.45vw,14px);flex:auto;white-space:nowrap}}
+#dockInstrument{grid-row:1/6;grid-column:1;min-height:0;padding:0;border:0;background:none;width:100%;cursor:zoom-in}
+#dockInstrument svg,#dockZoom svg{display:block;width:100%;height:100%}
+#dockZoom{background:#05121f;width:min(94vw,31dvh);max-width:94vw;padding:8px}
+.day #dockZoom{background:#fff}
+#dockZoom svg{height:auto}
+#dockClose{width:100%}
+@media(max-width:740px),(orientation:portrait){
+ #dockInstrument{height:min(82vw,46dvh);min-height:235px}
+}
