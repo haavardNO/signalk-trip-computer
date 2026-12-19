@@ -285,12 +285,9 @@ button.gauge{min-width:0;width:100%;border:0;border-radius:0;touch-action:manipu
  .fd-value{font-size:2.18em}
 }
 @media(max-width:600px){header nav button{padding:0 .15em;font-size:clamp(11px,3.45vw,14px);flex:auto;white-space:nowrap}}
-#dockInstrument{grid-row:1/6;grid-column:1;min-height:0;padding:0;border:0;background:none;width:100%;cursor:zoom-in}
-#dockInstrument svg,#dockZoom svg{display:block;width:100%;height:100%}
-#dockZoom{background:#05121f;width:min(94vw,31dvh);max-width:94vw;padding:8px}
-.day #dockZoom{background:#fff}
-#dockZoom svg{height:auto}
-#dockClose{width:100%}
+#dockInstrument{grid-row:1/6;grid-column:1;min-height:0;width:100%}
+#dockInstrument svg{display:block;width:100%;height:100%}
+#mappingText{white-space:pre-line;overflow-wrap:anywhere}
 @media(max-width:740px),(orientation:portrait){
- #dockInstrument{height:min(82vw,46dvh);min-height:235px}
+ #dockInstrument{height:min(68vw,39dvh);min-height:204px}
 }

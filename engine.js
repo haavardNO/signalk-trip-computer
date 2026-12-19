@@ -74,6 +74,7 @@ class Computer {
   constructor(options={}, saved={}) {
     this.c={hull:'Planing',speedBands:[3,6,9,15,23],battery:'fomleMonitor',...defaults,...options}
     this.s={}
+    this.binding=saved.binding||null
     this.trip=saved.trip || null
     if(this.c.profileSource==='Loggbok' && this.trip?.vesselProfile) {
       this.profileSnapshot=this.trip.vesselProfile
@@ -86,7 +87,7 @@ class Computer {
     this.preSamples=[]
     this.blocked=saved.blocked || false
   }
-  save() { return {trip:this.trip,last:this.last,hold:this.hold,blocked:this.blocked} }
+  save() { return {binding:this.binding,trip:this.trip,last:this.last,hold:this.hold,blocked:this.blocked} }
   read(key,t) {
     const m=this.s[key]
     return m && t-m.t<=this.c.timeout ? m.v : null
@@ -94,7 +95,7 @@ class Computer {
   begin(t) {
     const {hull,idleRPM,dieselPrice,rpm}=this.c
     const planingKnots=hull==='Planing'?this.c.planingKnots:0
-    const speedBands=hull==='Planing'?null:this.c.speedBands
+    const speedBands=['Displacement','Semi-displacement'].includes(hull)?this.c.speedBands:null
     const ranges=speedBands && Array.from({length:speedBands.length+1},()=>({seconds:0,metres:0,litres:0,fuelSeconds:0}))
     return {...empty(t),vesselProfile:this.profileSnapshot,limits:{hull,planingKnots,idleRPM,dieselPrice,rpm,speedBands},ranges,
       planingTime:0,speedTime:0,idleTime:0,rpmTime:0,peaks:{}}
@@ -367,7 +368,7 @@ class Computer {
     if(!report) return null
     const trip=lastOnly?this.last:this.trip||this.last
     const scaled=(v,f)=>v==null?null:v*f
-    const vessel=trip?.vesselProfile
+    const vessel=lastOnly?trip?.vesselProfile:this.profileSnapshot
     const limits=trip?.limits
     const sameBank=trip?.bank===this.c.battery
     const cost=limits?.dieselPrice && report.fuelUsed!=null?report.fuelUsed*1000*limits.dieselPrice:null
@@ -384,16 +385,16 @@ class Computer {
       rpmCoverage:limits?scaled(ratio(trip.rpmTime,report.tripTime),100):null
     }
     const secondId=this.c.secondEngine||'starboard'
-    const seen=trip?.secondSeen || trip?.second?.runningTime>0 ||
+    const seen=vessel?.motorIds?.length===2 || trip?.secondSeen || trip?.second?.runningTime>0 ||
       (!lastOnly && this.detectedSecond)
-    if(this.c.twin && !seen) delete report.engines[secondId]
+    if(!seen && secondId!==this.c.engine) delete report.engines[secondId]
     for(const [id,engine] of Object.entries(report.engines)) {
-      const stats=this.c.twin && id===secondId?trip?.second:trip
-      const second=this.c.twin && id===secondId
-      if(vessel) engine.profileModel=second?vessel.secondEngineModel:vessel.engineModel
+      const second=id===secondId && id!==this.c.engine
+      const stats=second?trip?.second:trip
+      if(vessel?.motorIds?.length) engine.profileModel=second?vessel.secondEngineModel:vessel.engineModel
       engine.maxRPM=(second && this.c.secondMaxRPM)||this.c.maxRPM
       engine.maxLPH=(second && this.c.secondMaxLPH)||this.c.maxLPH
-      if(vessel) {
+      if(vessel?.motorIds?.length) {
         engine.maxRPM=second?vessel.secondMaxRPM:vessel.maxRPM
         engine.maxLPH=second?vessel.secondMaxLPH:vessel.maxLPH
       }
@@ -424,7 +425,7 @@ class Computer {
     const first=stats(a,'')
     const engines={[this.c.engine||'port']:first}
     let totals=first
-    if(this.c.twin) {
+    if(lastOnly && a.vesselProfile?.engineCount ? a.vesselProfile.engineCount===2 : this.c.twin) {
       const b=a.second||empty(t)
       const second=stats(b,'2')
       engines[this.c.secondEngine||'starboard']=second

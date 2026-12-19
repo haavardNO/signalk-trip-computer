@@ -20,7 +20,7 @@
 <section id="bar"><span id="state"></span><span id="mode"></span><span id="clock"></span></section>
 <section id="warning" role="status" hidden></section>
 <section id="fdock" hidden><div class="fd-dock">
-<button type="button" id="dockInstrument" aria-haspopup="dialog"></button>
+<div id="dockInstrument"></div>
 <div class="fd-part fd-line">
 <div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="#48e4ea" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M14 2L4 14H11L10 22L20 9H13Z"/></svg><div><div class="fd-label">DC-strøm</div><div class="fd-sub" data-out="charge"></div></div></div>
 <div class="fd-value" style="color:var(--aqua)"><span data-out="current"></span> <span class="fd-unit">A</span></div>
@@ -58,7 +58,6 @@
 <div class="prefhead"><h2 id="prefTitle"></h2><button type="button" id="lang"></button></div>
 <label><span id="layoutLabel"></span><select id="layout"></select></label>
 <label><span id="logoLabel"></span><select id="boat"></select></label>
-<label><span id="dockBoatLabel"></span><select id="dockBoat"></select></label>
 <label><span id="dockDriveLabel"></span><select id="dockDrive"></select></label>
 <label><span id="hullLabel"></span><select id="hull"></select></label>
 <label><span id="countLabel"></span><select id="count"></select></label>
@@ -71,10 +70,11 @@
 <label><span id="makeLabel"></span><input id="boatModel" maxlength="80"></label>
 </div>
 </div>
+<p id="logStatus" hidden></p>
+<section id="mappingBox" hidden><p id="mappingText"></p><button type="button" id="confirmMapping"></button></section>
 <p id="prefError" role="alert" hidden></p>
 <p id="prefHint"></p>
 <div class="prefactions"><button value="cancel" id="dismiss"></button><button value="save" id="savePrefs"></button></div>
 </form>
 </dialog>
-<dialog id="dockZoom"><div></div><form method="dialog"><button id="dockClose">OK</button></form></dialog>
 </body></html>

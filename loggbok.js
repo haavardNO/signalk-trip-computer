@@ -26,86 +26,97 @@ function clean(value) {
   return typeof value==='string'?value.trim().slice(0,100):''
 }
 function parseProfile(p,c) {
-  const boatId=clean(p?.boatId)
-  if(p?.version!==1 || !boatId || !Array.isArray(p.engines)) throw Error('unsupported')
+  if(p==null) throw Error('none')
+  const boatId=clean(p.boatId)
+  if(p.version!==1 || !boatId || !Array.isArray(p.engines)) throw Error('unsupported')
   if(c.loggbokBoatId && c.loggbokBoatId!==boatId) throw Error('boat')
-  if(p.engines.length!==c.engineCount) throw Error('count')
-  const ids=new Set()
-  const engines=p.engines.map(m=>{
-    const id=clean(m?.id)
-    if(!id||ids.has(id)) throw Error('mapping')
-    ids.add(id)
-    return m
-  })
-  if(c.twin) {
-    const positions=['port','starboard']
-    if(!positions.every(side=>engines.some(m=>m.position===side))) throw Error('mapping')
-    engines.sort((a,b)=>positions.indexOf(a.position)-positions.indexOf(b.position))
-    if(c.engine==='starboard'||c.secondEngine==='port') engines.reverse()
-  }
-  const make=clean(p.make)
-  const brand=make.toLowerCase().replace(/\s/g,'')
-  const hull=['Planing','Semi-displacement','Displacement'].includes(p.hull)?p.hull:c.hull
-  const profile={boatId,syncedAt:Number.isFinite(Date.parse(p.syncedAt))?p.syncedAt:null,
-    boatName:clean(p.boatName)||c.boatName,boatModel:[make,clean(p.model)].filter(Boolean).join(' ')||c.boatModel,
-    logo:brand==='scand'?'Scand':brand==='nordwest'?'Nord West':make?'Trip Computer':c.logo,hull}
+  const count=p.engines.length
+  if(count>2) throw Error('count')
+  const positions=count===2?['port','starboard']:['single']
+  if(count===2 && (c.engine==='starboard'||c.secondEngine==='port')) positions.reverse()
+  const engines=count?positions.map(side=>p.engines.find(m=>m?.position===side)):[]
+  const ids=engines.map(m=>clean(m?.id))
+  if(ids.some(id=>!id)||new Set(ids).size!==count) throw Error('mapping')
+  const paths=[c.engine||'port',c.secondEngine||'starboard']
+  if(count===2 && paths[0]===paths[1]) throw Error('mapping')
+  const make=clean(p.make),brand=make.toLowerCase().replace(/\s/g,'')
+  const profile={boatId,revision:clean(p.revision),syncedAt:Number.isFinite(Date.parse(p.syncedAt))?p.syncedAt:null,
+    boatName:clean(p.boatName),boatModel:[make,clean(p.model)].filter(Boolean).join(' '),
+    logo:brand==='scand'?'Scand':brand==='nordwest'?'Nord West':'Trip Computer',
+    hull:['Planing','Semi-displacement','Displacement'].includes(p.hull)?p.hull:'Unknown',
+    engineCount:count||c.engineCount,twin:count?count===2:c.twin,motorIds:ids,
+    mapping:engines.map((m,i)=>({id:ids[i],position:m.position,path:paths[i]}))}
   engines.forEach((m,i)=>{
     const name=[clean(m.make),clean(m.model)].filter(Boolean).join(' ')
-    const fallback=i && c.secondEngineModel!=='Same as first'?c.secondEngineModel:c.engineModel
-    profile[i?'secondEngineModel':'engineModel']=name||fallback
+    profile[i?'secondEngineModel':'engineModel']=name||'Unspecified'
     const rpm=i?c.secondMaxRPM||c.maxRPM:c.maxRPM
     const fuel=i?c.secondMaxLPH||c.maxLPH:c.maxLPH
     profile[i?'secondMaxRPM':'maxRPM']=Number.isFinite(m.maxRPM)&&m.maxRPM>c.rpm&&m.maxRPM<=12000?m.maxRPM:rpm
     profile[i?'secondMaxLPH':'maxLPH']=Number.isFinite(m.maxLPH)&&m.maxLPH>=0.1&&m.maxLPH<=100000?m.maxLPH:fuel
   })
-  profile.motorIds=engines.map(m=>clean(m.id))
   return profile
 }
 function syncProfile(app,computer,manual,notify) {
-  let stopped=false,busy=false,pending=null
-  let bound=computer.profileSnapshot
+  let stopped=false,busy=false,candidate=null,pending
+  const signature=p=>JSON.stringify([p.boatId,p.mapping])
   const apply=()=>{
-    if(!pending||computer.trip||computer.pending) return
-    if(pending===manual) {
-      Object.assign(computer.c,manual)
-      computer.profileSnapshot=null
-      pending=null
-      computer.sync.pending=false
-      notify()
-      return
-    }
-    Object.assign(computer.c,pending)
-    computer.profileSnapshot=pending
-    pending=null
+    if(pending===undefined||computer.trip||computer.pending) return
+    const profile=pending
+    pending=undefined
     computer.sync.pending=false
+    const changed=computer.c.twin!==(profile?.twin??manual.twin)
+    Object.assign(computer.c,manual,profile)
+    if(changed){
+      computer.history=[]
+      computer.preSamples=[]
+      computer.detectedSecond=false
+      for(const k of ['rpm2','load2','fuel2']) delete computer.s[k]
+    }
+    computer.profileSnapshot=profile
     notify()
+  }
+  function stage(profile,state,proposal=null){
+    const old=computer.profileSnapshot||null
+    pending=JSON.stringify(old)===JSON.stringify(profile)?undefined:profile
+    computer.sync={state,syncedAt:candidate?.syncedAt,revision:candidate?.revision,
+      pending:pending!==undefined,proposal}
+    apply()
+  }
+  function evaluate(p){
+    candidate=p
+    if(computer.binding!==signature(p)){
+      computer.binding=null
+      if(p.mapping.length){
+        stage(null,'confirm',{boatId:p.boatId,boatName:p.boatName,boatModel:p.boatModel,mapping:p.mapping})
+        return
+      }
+    }
+    stage(p,p.mapping.length?'ok':'empty')
   }
   async function poll(){
     if(stopped||busy) return
     busy=true
     try {
-      const p=parseProfile(await readProfile(app),manual)
-      if(stopped) return
-      const old=computer.profileSnapshot
-      if(bound && bound.boatId!==p.boatId) throw Error('boat')
-      if(bound && bound.motorIds.join('\0')!==p.motorIds.join('\0')) throw Error('mapping')
-      bound=p
-      const same=old && Object.keys(p).every(k=>k==='syncedAt'||JSON.stringify(p[k])===JSON.stringify(old[k]))
-      pending=same?null:p
-      computer.sync={state:'ok',syncedAt:p.syncedAt,pending:!!pending}
-      apply()
+      const raw=await readProfile(app)
+      if(!stopped) evaluate(parseProfile(raw,manual))
     } catch(e) {
       if(stopped) return
-      if(pending!==manual) pending=null
-      const state=['auth','count','boat','mapping','unsupported'].includes(e.message)?e.message:'offline'
-      const reset=!!computer.profileSnapshot && ['boat','mapping','count'].includes(state)
-      computer.sync={...computer.sync,state,pending:reset||pending===manual}
-      if(reset) {pending=manual;apply()}
+      candidate=null
+      const state=['auth','count','boat','mapping','unsupported','none'].includes(e.message)?e.message:'offline'
+      if(['boat','count','mapping'].includes(state)) computer.binding=null
+      stage(null,state)
     } finally {busy=false}
+  }
+  function confirm(proposal){
+    if(stopped||busy||computer.trip||computer.pending||!candidate||!computer.sync.proposal||
+      JSON.stringify(proposal)!==JSON.stringify(computer.sync.proposal)) return false
+    computer.binding=signature(candidate)
+    evaluate(candidate)
+    return true
   }
   computer.sync={state:'waiting'}
   poll()
   const timer=setInterval(poll,60000)
-  return {apply,stop(){stopped=true;clearInterval(timer)}}
+  return {apply,confirm,poll,stop(){stopped=true;clearInterval(timer)}}
 }
 module.exports={parseProfile,syncProfile}

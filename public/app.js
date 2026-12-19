@@ -21,7 +21,7 @@ if(demo) {
   if(query.has('twin')) prefs.count='2'
 }
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
-const fields=['layout','dockBoat','dockDrive','boat','hull','count','model','secondModel']
+const fields=['layout','dockDrive','boat','hull','count','model','secondModel']
 function engineModel(id,snapshot) {
   // Profile text may come from a free-text field in Loggbok.
   const safe=value=>!value||value==='Unspecified'?'':String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -47,12 +47,15 @@ function sourceText(p) {
     offline:tr('Unavailable','Ikke tilgjengelig'),
     unsupported:tr('Profile API unavailable','Profil-API mangler eller er ugyldig'),
     waiting:tr('Connecting','Kobler til'),
-    count:tr('Check engine count','Kontroller antall motorer'),
+    none:tr('No boat profile','Ingen båtprofil'),
+    empty:tr('No engines registered in Loggbok','Ingen motorer registrert i Loggbok'),
+    confirm:tr('Confirm engine mapping in settings','Bekreft motorkobling i innstillingene'),
+    count:tr('Only one or two engines supported','Kun én eller to motorer støttes'),
     mapping:tr('Check engine mapping','Kontroller motorkobling'),
     boat:tr('Check boat ID','Kontroller båt-ID'),
     ok:s.pending?tr('Next trip','Fra neste tur'):tr('Connected','Tilkoblet')
   }
-  return ['Loggbok',states[s.state],p.imported?p.boatName:tr('Manual fallback','Manuelt oppsett'),
+  return [tr('From Loggbok','Fra Loggbok'),states[s.state],p.imported?p.boatName:tr('Manual fallback','Manuelt oppsett'),
     p.boatModel,s.syncedAt?tr('Synced ','Synkronisert ')+stamp(s.syncedAt):''].filter(Boolean).join(' · ')
 }
 function configure(values) {
@@ -68,12 +71,10 @@ function configure(values) {
   const inherit=key=>demo?[]:[['',server+' · '+(profile[key]||'—')]]
   const types=models.map(m=>[m,m==='Unspecified'?tr('Unspecified','Ikke angitt'):m])
   options('boat',[...inherit('logo'),['Trip Computer'],['Scand'],['Nord West'],['None',tr('No logo','Uten logo')]],values.boat)
-  $('dockBoatLabel').textContent=tr('Dock · boat illustration','Dock · båtfigur')
   $('dockDriveLabel').textContent=tr('Dock · steering','Dock · styring')
   const auto=['Auto',tr('Automatic','Automatisk')]
-  options('dockBoat',[...inherit('dockBoat'),auto,['Scand 29 Baltic'],['Nord West 375 Coupé'],['Generic',tr('Generic','Standardbåt')]],values.dockBoat)
   options('dockDrive',[...inherit('dockDrive'),auto,['Rudder',tr('Rudder','Ror')],['Twin IPS','2 × Volvo Penta IPS']],values.dockDrive)
-  options('hull',[['Planing',tr('Planing','Planende')],['Semi-displacement',tr('Semi-displacement','Halvplaner')],['Displacement',tr('Displacement','Deplasement')]],values.hull)
+  options('hull',[...(profile.hull==='Unknown'?[['Unknown',tr('Unknown','Ukjent')]]:[]),['Planing',tr('Planing','Planende')],['Semi-displacement',tr('Semi-displacement','Halvplaner')],['Displacement',tr('Displacement','Deplasement')]],values.hull)
   options('count',[['1',tr('1 engine','1 motor')],['2',tr('2 engines','2 motorer')]],demo?values.count:String(profile.engineCount))
   $('count').disabled=!demo
   $('hull').disabled=!demo && !profile.canSetHull
@@ -99,6 +100,31 @@ function configure(values) {
       'Båttype lagres i Signal K for alle skjermer fra neste tur. Krever administratortilgang. Endre antall motorer i Plugin Config.'):
     tr('Change hull type and engine count in Signal K → Plugin Config.',
       'Endre båttype og antall motorer i Signal K → Plugin Config.')
+  const proposal=profile.sync?.proposal
+  $('mappingBox').hidden=!proposal
+  if(proposal){
+    $('mappingText').textContent=[proposal.boatName,proposal.boatModel,proposal.boatId,
+      ...proposal.mapping.map(m=>m.id+' ('+m.position+') → propulsion.'+m.path)].filter(Boolean).join('\n')
+    const button=$('confirmMapping')
+    button.disabled=!profile.canConfirm
+    button.textContent=profile.canConfirm?tr('Confirm engine mapping','Bekreft motorkobling'):
+      tr('Requires admin route and no trip','Krever administratorrute og avsluttet tur')
+    button.onclick=async()=>{
+      button.disabled=true
+      try{
+        const res=await fetch(api+'confirm-mapping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(proposal)})
+        if(!res.ok) throw Error()
+        $('preferences').close()
+        if(docking) leaveDock()
+        await load()
+        render()
+      }catch{
+        $('prefError').hidden=false
+        $('prefError').textContent=tr('Reopen settings between trips with admin access.','Åpne innstillingene på nytt mellom turer med administratortilgang.')
+        button.disabled=false
+      }
+    }
+  }
   if(profile.sync) $('prefHint').textContent=sourceText(profile)+' · '+tr('Change source in Plugin Config.','Bytt kilde i Plugin Config.')
   if($('share').checked) $('prefHint').textContent+=tr(
     ' Shared settings require admin access and are visible to Signal K clients.',
@@ -106,6 +132,24 @@ function configure(values) {
   prefLabels()
 }
 $('share').onchange=()=>configure(formValues())
+async function readLogStatus(){
+  const target=$('logStatus')
+  try{
+    const res=await fetch('../plugins/signalk-loggbok/status',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout?.(4500)})
+    if(!res.ok) throw Error(String(res.status))
+    const status=await res.json()
+    const values=[typeof status.version==='string'?'Loggbok '+status.version:'Loggbok',
+      status.configured===false?tr('Not configured','Ikke konfigurert'):status.running===false?tr('Stopped','Stoppet'):'',
+      status.tripsEnabled===true?tr('Trip recording enabled','Turregistrering på'):status.tripsEnabled===false?tr('Trip recording off','Turregistrering av'):'',
+      status.trip?tr('Recording','Registrerer tur'):'',
+      Number.isFinite(status.queued)?tr('Queued ','I kø ')+status.queued:'',
+      status.lastSent?tr('Last sent ','Sist sendt ')+stamp(status.lastSent):'']
+    target.textContent=values.filter(Boolean).join(' · ')
+  }catch(e){
+    target.textContent=['401','403'].includes(e.message)?tr('Loggbok status access denied','Tilgang til Loggbok-status avvist'):tr('Loggbok status unavailable','Loggbok-status utilgjengelig')
+  }
+  target.hidden=false
+}
 const formValues=()=>Object.fromEntries(fields.map(id=>[id,$(id).value]))
 $('count').onchange=prefLabels
 $('settings').onclick=()=>{
@@ -117,6 +161,9 @@ $('settings').onclick=()=>{
   configure({...prefs,hull:initialHull})
   $('preferences').returnValue=''
   $('preferences').showModal()
+  $('logStatus').hidden=true
+  if(data?.profile?.sync) readLogStatus()
+
 }
 $('prefs').onsubmit=async e=>{
   if(e.submitter?.value!=='save') return
@@ -151,7 +198,6 @@ $('prefs').onsubmit=async e=>{
   }
   if(!data?.profile?.sync) prefs=share?{}:selected
   // Dock presentation overrides stay on this device even with a shared boat profile.
-  prefs.dockBoat=selected.dockBoat
   prefs.dockDrive=selected.dockDrive
   if(!demo) delete prefs.hull
   layout=selected.layout
@@ -601,6 +647,7 @@ async function pollDock(){
     const payload=await result.json()
     if(dockRequest!==controller||!docking)return
     dockProfile=payload.profile
+    if(data?.profile) Object.assign(data.profile,dockProfile)
     dockData=payload
     dockError=false
   } catch {
@@ -704,8 +751,7 @@ const data=[
 [0,0,-6,0,[13.58,13.62,13.59,13.55,13.62,13.56,13.57,12.97,12.86,12.81,12.78],[3.2,3,2.8,2.7,2.6,2.7,2.6,2.5,2.5,2.5,2.5]]]
 
   const [speed,angle,current,,v,d]=data[scenario]
-  const [ipsPort,ipsStarboard]=[[-16,-14],[-12,18],[0,0]][scenario]
-  return {speed,angle,current,ipsPort,ipsStarboard,volt:v.at(-1),depth:d.at(-1),rows:v.map((x,i)=>[9*i-90,x,d[i]])}
+  return {speed,angle,current,volt:v.at(-1),depth:d.at(-1),rows:v.map((x,i)=>[9*i-90,x,d[i]])}
 }
 function drawDock(){
   const host=$('fdock'),q=s=>host.querySelector(s),out=k=>q('[data-out="'+k+'"]')
@@ -719,22 +765,7 @@ function drawDock(){
   const profile={...data?.profile,...dockProfile}
   if(demo&&profile.logo==='Trip Computer') profile.logo='Scand'
   const selection=dockSelection(profile,prefs)
-  const instrument=$('dockInstrument'), zoom=$('dockZoom')
-  const markup=dockInstrumentSvg(d,selection,document.documentElement.classList.contains('day'),tr,fmt)
-  const title=selection.boat+' · '+(selection.ips?'2 × IPS':tr('Rudder','Ror'))
-  instrument.innerHTML=markup
-  instrument.title=tr('Enlarge','Forstørr')+' · '+title
-  zoom.setAttribute('aria-label',title)
-  $('dockClose').textContent=tr('Close','Lukk')
-  const enlarge=()=>{
-    zoom.querySelector('div').innerHTML=markup.replace('0 54 380 342',selection.ips?'241 56 118 332':'253 60 98 278').replaceAll('id="','id="zoom-').replaceAll('url(#','url(#zoom-')
-  }
-  instrument.onclick=()=>{enlarge();zoom.showModal()}
-  if(zoom.open) enlarge()
-  if(selection.ips && d.profile?.ipsReady===false){
-    $('warning').hidden=false
-    $('warning').textContent=tr('Set both IPS angle paths in Plugin Config.','Angi begge IPS-vinkelstiene i Plugin Config.')
-  }
+  $('dockInstrument').innerHTML=dockInstrumentSvg(d,selection,document.documentElement.classList.contains('day'),tr,fmt)
   host.querySelectorAll('.fd-label').forEach((el,i)=>el.textContent=(no?
     ['DC-strøm','Startbatteri','Dybde under giver']:
     ['DC current','Start battery','Depth below transducer'])[i])

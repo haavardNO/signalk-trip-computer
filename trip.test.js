@@ -432,7 +432,7 @@ test('Loggbok profile uses resolved models, scoped paths, admin updates and expl
     handleMessage:(id,msg)=>{values=Object.fromEntries(msg.updates[0].values.map(v=>[v.path,v.value]))}})
   t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true})})
   plugin.registerWithRouter({get(path,fn){if(path==='/profile')get=fn},post(){},
-    access(level){assert.equal(level,'admin');return {post(path,fn){assert.equal(path,'/profile');post=fn}}}})
+    access(level){assert.equal(level,'admin');return {post(path,fn){if(path==='/profile')post=fn}}}})
   const res={set(){return this},json(x){this.result=x},sendStatus(n){this.result=n}}
   const save=body=>{post({body,is:()=>true},res);return res.result}
   plugin.start(config)
@@ -476,17 +476,21 @@ test('Loggbok maps by position, preserves local sensor IDs and handles missing r
   assert.equal(v.engine,undefined)
   assert.throws(()=>parseProfile({...p,version:2},c.c),/unsupported/)
   assert.throws(()=>parseProfile(p,{...c.c,loggbokBoatId:'other'}),/boat/)
-  assert.throws(()=>parseProfile(boatProfile(),c.c),/count/)
+  assert.equal(parseProfile(boatProfile(),c.c).engineCount,1)
   p.engines[0].position='port'
   assert.throws(()=>parseProfile(p,c.c),/mapping/)
 })
 test('Loggbok profile waits for trip end and freezes on subsequent trip across restart',async t=>{
   const c=new Computer({engineCount:1,profileSource:'Loggbok'})
-  c.command(0,'start')
-  t.mock.method(global,'fetch',async()=>({ok:true,json:async()=>boatProfile()}))
+  let raw={...boatProfile(),hull:'Planing',revision:'1'}
+  t.mock.method(global,'fetch',async()=>({ok:true,json:async()=>raw}))
   const sync=syncProfile({},c,{...c.c},()=>{})
   t.after(()=>sync.stop())
   await new Promise(resolve=>setImmediate(resolve))
+  assert.ok(sync.confirm(c.sync.proposal))
+  c.command(0,'start')
+  raw={...boatProfile(),revision:'2'}
+  await sync.poll()
   assert.equal(c.sync.pending,true)
   assert.equal(c.c.hull,'Planing')
   c.command(10,'stop')
@@ -503,10 +507,10 @@ test('Manual mode never requests Loggbok. Local status fallback reads only a ver
   const plugin=require('./index')({getDataDirPath:()=>dir,setPluginStatus(){},subscriptionmanager:{subscribe(){}},
     readPluginOptions(){},savePluginOptions:assert.fail,handleMessage(){}})
   t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true})})
-  let dashboard,write,body
+  let dashboard,write,body,confirm
   const res={set(){return this},json(x){body=x},sendStatus(x){body=x}}
   plugin.registerWithRouter({get(k,f){if(k==='/dashboard')dashboard=()=>{f({},res);return body.profile}},
-    post(){},access(){return {post(k,f){write=()=>f({},res)}}}})
+    post(){},access(){return {post(k,f){if(k==='/confirm-mapping')confirm=proposal=>f({is:()=>true,body:proposal},res);else write=()=>f({},res)}}}})
   let status=404
   t.mock.method(global,'fetch',async url=>{
     calls.push(url)
@@ -519,6 +523,9 @@ test('Manual mode never requests Loggbok. Local status fallback reads only a ver
   plugin.start({profileSource:'Loggbok'})
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(calls.length,2)
+  assert.equal(dashboard().sync.state,'confirm')
+  confirm(dashboard().sync.proposal)
+  assert.equal(body.confirmed,true)
   assert.equal(dashboard().engineModel,'Yanmar 6LPA-STP2')
   assert.equal(dashboard().canShare,false)
   write()
@@ -537,13 +544,15 @@ test('Local Loggbok provider works without HTTP and protects against switching b
   const sync=syncProfile({pluginsMap:{'signalk-loggbok':{getBoatProfile:()=>profile}}},c,{...c.c},()=>{})
   t.after(()=>sync.stop())
   await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(c.sync.proposal.mapping[0].path,'port')
+  assert.ok(sync.confirm(c.sync.proposal))
   assert.equal(c.c.boatName,'Example')
   profile={...profile,boatId:'new'}
   await tick()
-  assert.equal(c.sync.state,'boat')
+  assert.equal(c.sync.state,'confirm')
   assert.equal(c.c.boatName,'Local')
   await tick()
-  assert.equal(c.sync.state,'boat')
+  assert.equal(c.sync.state,'confirm')
 })
 test('Dock uses SI inputs and expires live readings without inventing zeros',()=>{
   const Dock=require('./dock')
@@ -582,36 +591,100 @@ test('Dock endpoint works independently of trip start and clears on restart',t=>
   assert.equal(read().volt,null)
 })
 
-test('Independent IPS inputs use radians and expire separately from the rudder',()=>{
+test('IPS reads one common steering angle and expires it after three seconds',()=>{
   const Dock=require('./dock')
-  const c={ipsPort:'steering.left.angle',ipsStarboard:'steering.right.angle'}
-  const d=new Dock(c)
-  assert.throws(()=>new Dock({...c,ipsPort:c.ipsStarboard}),/distinct/)
+  const steeringPath='steering.custom.angle'
+  const d=new Dock({steeringPath})
   d.input('steering.rudderAngle',0.5,10,10)
-  assert.equal(d.read(10).ipsPort,null)
-  d.input(c.ipsPort,-Math.PI/15,10,10)
-  d.input(c.ipsStarboard,Math.PI/10,12,12)
-  assert.equal(Math.round(d.read(12).ipsPort),-12)
-  assert.equal(d.read(14).ipsPort,null)
-  assert.equal(d.read(14).ipsStarboard,18)
-  d.input(c.ipsStarboard,0,15,15)
-  assert.equal(d.read(15).ipsStarboard,0)
-  d.input(c.ipsStarboard,18,16,16)
-  assert.equal(d.read(16).ipsStarboard,null)
+  assert.equal(d.read(10).angle,null)
+  d.input(steeringPath,-Math.PI/15,10,10)
+  assert.equal(Math.round(d.read(12).angle),-12)
+  assert.equal(d.read(14).angle,null)
+  d.input(steeringPath,0,15,15)
+  assert.equal(d.read(15).angle,0)
 })
 test('Dock follows the model and supports independent local drive overrides',()=>{
   const {dockSelection:select,dockInstrumentSvg:render}=require('node:vm').runInNewContext(
     fs.readFileSync(require.resolve('./public/dock-view.js'),'utf8')+'\n;({dockSelection,dockInstrumentSvg})')
   const profile={boatModel:'Nord West 375 Coupé',logo:'Scand'}
   const nw=select(profile,{})
-  assert.ok(nw.nw&&nw.ips)
+  assert.ok(nw.ips)
   assert.equal(select(profile,{dockDrive:'Rudder'}).ips,false)
-  assert.equal(select(profile,{dockBoat:'Scand 29 Baltic'}).ips,false)
-  assert.equal(select({boatModel:'Scand 29 Baltic'},{}).boat,'Scand 29 Baltic')
+  assert.equal(select(profile,{dockBoat:'Scand 29 Baltic'}).ips,true)
+  assert.equal(select({boatModel:'Scand 29 Baltic'},{}).ips,false)
   assert.equal(select({logo:'Nord West'},{}).ips,true)
-  assert.equal(select({boatModel:'Other'},{}).boat,'Generic')
-  const svg=render({ipsPort:-12,ipsStarboard:null},nw,false,en=>en,()=> '—')
+  assert.equal(select({boatModel:'Other'},{}).ips,false)
+  const svg=render({angle:-12},nw,false,en=>en,()=> '—')
   assert.equal(svg.match(/data-angle=/g).length,1)
   assert.match(svg,/data-angle="-12"/)
   assert.doesNotMatch(svg,/NaN|undefined/)
+})
+
+test('Loggbok 0.6 twin mapping follows IDs across restart and reordering, never RPM',async t=>{
+  const manual={profileSource:'Loggbok',engineCount:1,engine:'left',secondEngine:'right',rpm:300,maxRPM:3900,maxLPH:69}
+  let raw={...boatProfile(),revision:'017',hull:null,engines:[
+    {id:'e2',position:'starboard',model:'Experimental <B>',maxLPH:82},
+    {id:'e1',position:'port',model:'A',maxRPM:3250}
+  ]}
+  const connect=async c=>{
+    const sync=syncProfile({pluginsMap:{'signalk-loggbok':{getBoatProfile:()=>raw}}},c,manual,()=>{})
+    t.after(()=>sync.stop())
+    await new Promise(resolve=>setImmediate(resolve))
+    return sync
+  }
+  const c=new Computer(manual),sync=await connect(c)
+  const proposal=c.sync.proposal
+  assert.deepEqual(proposal.mapping.map(m=>[m.id,m.path]),[['e1','left'],['e2','right']])
+  assert.equal(sync.confirm({...proposal,boatId:'other'}),false)
+  assert.ok(sync.confirm(proposal))
+  assert.equal(c.c.engineCount,2)
+  assert.equal(c.c.hull,'Unknown')
+  assert.equal(c.begin(0).limits.planingKnots,0)
+  assert.equal(c.begin(0).ranges,null)
+  assert.equal(c.dashboard(20).engines.right.profileModel,'Experimental <B>')
+  assert.equal(c.dashboard(20).engines.right.maxRPM,3900)
+  assert.equal(c.dashboard(20).engines.right.maxLPH,82)
+  assert.equal(c.dashboard(20).engines.left.maxRPM,3250)
+  raw.engines.reverse()
+  const copy=new Computer(manual,JSON.parse(JSON.stringify(c.save())))
+  const after=await connect(copy)
+  assert.equal(copy.sync.state,'ok')
+  assert.equal(copy.sync.revision,'017')
+  raw.engines.forEach(m=>m.position=m.position==='port'?'starboard':'port')
+  await after.poll()
+  assert.equal(copy.sync.state,'confirm')
+  assert.equal(copy.binding,null)
+  assert.equal(after.confirm(proposal),false)
+  raw.engines=[]
+  await after.poll()
+  assert.equal(copy.sync.state,'empty')
+  assert.equal(copy.c.engineCount,1)
+  assert.equal(copy.c.boatName,'Example')
+  raw=null
+  await after.poll()
+  assert.equal(copy.sync.state,'none')
+  assert.equal(copy.profileSnapshot,null)
+})
+test('Loggbok plugin subscribes to both configured paths and publishes no copied profile',async t=>{
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'tc-lb-'))
+  let sub,send,confirm,read,body
+  const raw={...boatProfile(),engines:[{id:'p',position:'port'},{id:'s',position:'starboard'}]}
+  const plugin=require('./index')({getDataDirPath:()=>dir,setPluginStatus(){},
+    pluginsMap:{'signalk-loggbok':{getBoatProfile:()=>raw}},
+    subscriptionmanager:{subscribe(s,o,e,cb){sub=s.subscribe;send=values=>cb({updates:[{values}]})}},
+    handleMessage(id,msg){assert.ok(msg.updates[0].values.every(v=>!v.path.includes('.profile.')))}})
+  t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true})})
+  const res={set(){return this},json(v){body=v},sendStatus(v){body=v}}
+  plugin.registerWithRouter({get(k,f){if(k==='/dashboard')read=()=>{f({},res);return body}},
+    post(){},access(level){assert.equal(level,'admin');return {post(k,f){if(k==='/confirm-mapping')confirm=p=>f({is:()=>true,body:p},res)}}}})
+  const start=async()=>{plugin.start({profileSource:'Loggbok'});await new Promise(r=>setImmediate(r))}
+  await start()
+  assert.ok(sub.some(s=>s.path==='propulsion.starboard.revolutions'))
+  confirm(read().profile.sync.proposal)
+  assert.equal(read().profile.engineCount,2)
+  send([{path:'propulsion.starboard.revolutions',value:21}])
+  assert.equal(read().live.engines.starboard.currentRevolutions,21)
+  await start()
+  assert.equal(read().profile.sync.state,'ok')
+  assert.equal(read().live.engines.starboard.currentRevolutions,null)
 })

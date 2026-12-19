@@ -2,24 +2,28 @@
 
 # Signal K Trip Computer
 
-**0.5.0** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.5.1** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.5.0.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.5.1.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
 
 This beta has not been sea-trialled. Check measurements against independent instruments. Fuel totals are estimates and may be incomplete when sensors drop out.
 
-## Optional Loggbok profile (beta)
+## Optional Loggbok profile
 
-**Boat profile source** in Plugin Config defaults to **Manual**. This mode works independently and never queries Loggbok. Select **Loggbok** to use the proposed version 1 profile. Current signalk-loggbok 0.5.1 does not supply it. See [integration proposal](Loggbok-som-master.md).
+**Boat profile source** defaults to **Manual**. Select **Loggbok** for signalk-loggbok 0.6.0 or newer on the same Signal K server. Edit the vessel and its propulsion engines in Loggbok. Keep local sensor identifiers, display preferences, speed thresholds and fallback settings in Trip Computer.
 
-Trip Computer checks every minute. It prefers the optional in-process provider, then uses local HTTP on the Signal K port without credentials. A protected route may return 401 or 403. Keep access controls enabled. The settings dialog shows source, sync time when supplied, and conflicts. Trip Computer does not write to Loggbok. Manual settings remain intact and serve as fallback until a valid profile arrives. After an outage the current profile stays in memory. Loggbok is responsible for offline caching across restarts. An active trip retains its snapshot across restarts.
+1. Set the actual propulsion IDs in Plugin Config. For one engine use the first ID. For twins use port then starboard for custom IDs. Explicit starboard first or port second reverses that order. An optional Loggbok boat ID pins the expected vessel.
+2. Between trips open **Boat and engines** in the web app as a Signal K administrator. Check the proposed links, for example e1 (port) → propulsion.port and e2 (starboard) → propulsion.starboard. Select **Confirm engine mapping**. Correct any wrong positions in Loggbok or sensor IDs in Plugin Config before confirming.
+3. The confirmed mapping is stored in local trip state. A different vessel, engine ID, position or sensor assignment requires confirmation again. Reordering the list has no effect. Changes wait until the trip and pre-roll have ended. Imported trips preserve the departure profile across restarts. Parallel and production state are separate.
 
-Set engine count and propulsion IDs locally, first port then starboard for custom twin IDs. An explicitly named starboard first or port second reverses this order. Match the engine count before importing. Optionally pin the expected Loggbok boat ID. On a boat or engine mismatch check the connection and mapping before restarting the plugin between trips. Changes wait until no trip or pre-roll is in progress. Local gauge preferences remain independent.
+Trip Computer checks the version 1 profile at startup and every minute. It tries the local plugin provider first, then the local /profile endpoint and, on 404, /status. It never needs a Loggbok device code. The settings dialog shows the source, sync time and local recording status when available. Access errors are reported. Missing or unsupported profiles use the manual configuration between trips. Loggbok manages its own offline cache.
+
+One or two confirmed propulsion engines remain visible without RPM. Missing ratings use local scales. A known boat with no engines uses the local engine setup. An unknown hull disables hull-specific statistics. More than two engines require manual mode.
 
 ## Boat settings
 
@@ -132,7 +136,7 @@ Run `node --test` on Node.js 18 or newer. No runtime dependencies. Licensed unde
 
 Except for hull type, dashboard settings are local by default. On servers supporting admin plugin routes and saved plugin configuration, select the sharing checkbox to save the chosen logo and engine models plus optional boat name and model to the server. Shared fields are readable by Signal K clients. Plugin Config can also set hull type, engine count and shared fields. Demo settings stay local.
 
-GET `/plugins/signalk-trip-computer/profile` returns the current profile, including in parallel mode. The same fields appear under `navigation.tripComputer.profile` or `navigation.tripComputerTest.profile` with trip updates. Version 1 includes boatName, boatModel, hull, logo, engineCount and engine1/engine2 with id and model. Use engineCount to ignore unused slots. Missing values are null. Loggbok must implement the receiving side.
+GET `/plugins/signalk-trip-computer/profile` returns the current profile, including in parallel mode. Only in manual mode do the same fields appear under `navigation.tripComputer.profile` or `navigation.tripComputerTest.profile` with trip updates. Version 1 includes boatName, boatModel, hull, logo, engineCount and engine1/engine2 with id and model. Use engineCount to ignore unused slots. Missing values are null.
 
 ## Dock mode
 
@@ -142,12 +146,8 @@ Check the battery IDs in Plugin Config. Current uses the SOC bank unless you set
 
 The web app reads `GET /plugins/signalk-trip-computer/dock`. Speed and rudder readings expire after 3 seconds, other readings after 5 seconds. Missing readings appear as dashes and gaps in the charts. Use `?demo` for three simulated docking situations.
 
-### Dock boat and steering settings
+### Dock steering
 
-Set **Dock · boat illustration** and **Dock · steering** in Signal K Plugin Config for all displays. Each web app can override these two settings locally under Boat and engines. Select **Use Signal K** to remove the local overrides. These display settings never change the engine count, trip calculations or the Loggbok profile.
+The speed dial uses 0–5 kn at low speed, expanding in 10 kn steps above 5 kn. A single horizontal bar beneath it shows the common steering angle for both rudder and twin IPS installations. Set **Dock · steering** in Plugin Config or override the label on this display in Boat and engines. Auto recognises the Nord West 375 and twin IPS model names.
 
-* **Auto** recognises Scand 29 Baltic and Nord West 375 Coupé from the active boat model (manual or Loggbok). With a blank model, the Scand or Nord West dashboard logo selects the corresponding illustration. Other models get a generic boat.
-* Automatic steering uses **Twin IPS** for the Nord West illustration and **Rudder** otherwise. Override it if the installation differs. Two engines alone do not identify IPS.
-* Rudder reads `steering.rudderAngle`. For **Twin IPS**, set **port IPS angle path** and **starboard IPS angle path** to two distinct measured angle paths relative to vessels.self in the Signal K Data Browser. Both must supply radians with positive angles towards starboard. Check side, centre and sign against the actual drives before use. No specific gateway paths are assumed. The arrows indicate orientation only. They do not show thrust, gear or predicted motion.
-* Missing or stale angles display a dash and hide the corresponding pointer after three seconds. An unconfigured drive never inherits the rudder or the other drive's reading.
-* Tap the instrument to enlarge the boat. The speed dial uses 0–5 kn at low speed, expanding in 10 kn steps above 5 kn. The demo includes three simulated manoeuvres.
+**Dock · common rudder / IPS angle path** defaults to `steering.rudderAngle`. If needed enter the measured common angle path relative to vessels.self, in radians with positive readings to starboard. Verify centre and direction against the instruments. The old separate IPS paths and boat illustration preference are ignored. No individual drive angles are inferred.

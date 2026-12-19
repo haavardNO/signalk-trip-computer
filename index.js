@@ -6,12 +6,9 @@ const {formatted,flatten}=require('./display')
 const now=()=>Date.now()/1000
 const choice=(title,...values)=>({type:'string',title,enum:values,default:values[0]})
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
-const ipsPath=side=>({type:'string',title:'Dock · '+side+' IPS angle path (radians, positive to starboard)',default:'',maxLength:180,pattern:'^([a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+)?$'})
 const properties={
-  dockBoat:choice('Dock · boat illustration','Auto','Scand 29 Baltic','Nord West 375 Coupé','Generic'),
   dockDrive:choice('Dock · steering','Auto','Rudder','Twin IPS'),
-  ipsPort:ipsPath('port'),
-  ipsStarboard:ipsPath('starboard'),
+  steeringPath:{type:'string',title:'Dock · common rudder / IPS angle path (radians, positive to starboard)',default:'steering.rudderAngle',maxLength:180,pattern:'^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$'},
   startBattery:{type:'string',title:'Dock · start battery ID (voltage)',default:'fomleMonitor-second',pattern:'^[a-zA-Z0-9_-]+$'},
   dockBattery:{type:'string',title:'Dock · DC battery ID (blank uses SOC bank)',default:'',pattern:'^[a-zA-Z0-9_-]*$'},
   invertCurrent:{type:'boolean',title:'Dock · reverse battery current sign',default:false},
@@ -63,7 +60,7 @@ module.exports=app=>{
   }
   function publish(t) {
     const values=flatten(formatted(computer.report(t)),prefix)
-    values.push(...flatten(sharedProfile(computer.c),prefix+'.profile'))
+    if(computer.c.profileSource!=='Loggbok') values.push(...flatten(sharedProfile(computer.c),prefix+'.profile'))
     lastPublish=t
     app.handleMessage(plugin.id,{updates:[{timestamp:new Date(t*1000).toISOString(),values}]})
   }
@@ -110,7 +107,7 @@ module.exports=app=>{
     const motor='propulsion.'+opt.engine+'.'
     const paths=new Map([['navigation.position','pos'],['navigation.speedOverGround','speed'],
       [motor+'revolutions','rpm'],[motor+'fuel.rate','fuel'],[motor+'engineLoad','load'],[motor+'load','legacyLoad']])
-    if(opt.twin) {
+    if(opt.twin || (opt.profileSource==='Loggbok' && opt.engine!==opt.secondEngine)) {
       const second='propulsion.'+opt.secondEngine+'.'
       paths.set(second+'revolutions','rpm2')
       paths.set(second+'fuel.rate','fuel2')
@@ -139,7 +136,7 @@ module.exports=app=>{
           for(const {path,value} of u.values||[]) {
             dock.input(path,value,stamp,t)
             const key=paths.get(path)
-            if(key && !(stamp<stamps[key])) {
+            if(key && (computer.c.twin||!key.endsWith("2")) && !(stamp<stamps[key])) {
               data[key]=value
               stamps[key]=stamp
             }
@@ -155,7 +152,7 @@ module.exports=app=>{
       })
       update()
       if(opt.profileSource==='Loggbok') {
-        sync=require('./loggbok').syncProfile(app,computer,opt,()=>publish(now()))
+        sync=require('./loggbok').syncProfile(app,computer,opt,()=>{save(now());publish(now())})
       }
       timer=setInterval(()=>{dock.read(now());update()},1000)
       app.setPluginStatus('Publishing to '+prefix)
@@ -171,10 +168,21 @@ module.exports=app=>{
       try { save(now()) } finally { computer=null }
     }
   }
+  function boatSettings(router){
+    const c=computer.c
+    return {sync:computer.sync,imported:!!computer.profileSnapshot,canConfirm:!!router.access&&!computer.trip&&!computer.pending,
+      boatName:c.boatName,boatModel:c.boatModel,logo:c.logo,hull:c.hull,engineCount:c.engineCount,
+      engineModel:c.engineModel,secondEngineModel:c.secondEngineModel,dockDrive:c.dockDrive}
+  }
   plugin.registerWithRouter=router=>{
     const canShare=!!(router.access && app.readPluginOptions && app.savePluginOptions)
     router.get('/profile',(req,res)=>computer?
       res.set('Cache-Control','no-store').json(sharedProfile(computer.c)):res.sendStatus(503))
+    if(router.access) router.access('admin').post('/confirm-mapping',(req,res)=>{
+      if(!req.is('application/json')) return res.sendStatus(415)
+      if(!sync?.confirm(req.body)) return res.sendStatus(409)
+      res.json({confirmed:true})
+    })
     if(canShare) router.access('admin').post('/profile',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       if(computer.sync) return res.sendStatus(409)
@@ -198,20 +206,15 @@ module.exports=app=>{
       })
     })
     router.get('/dock',(req,res)=>computer?
-      res.set('Cache-Control','no-store').json({...dock.read(now()),profile:{
-        boatModel:computer.c.boatModel,logo:computer.c.logo,dockBoat:computer.c.dockBoat,
-        dockDrive:computer.c.dockDrive,ipsReady:!!(computer.c.ipsPort&&computer.c.ipsStarboard)
-      }}):res.sendStatus(503))
+      res.set('Cache-Control','no-store').json({...dock.read(now()),profile:boatSettings(router)}):res.sendStatus(503))
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       const opt=computer.c
       const t=now(), last=computer.dashboard(t,true)
       res.set('Cache-Control','no-store').json({
         profile:{
-          dockBoat:opt.dockBoat,dockDrive:opt.dockDrive,source:opt.profileSource,sync:computer.sync,imported:!!computer.profileSnapshot,
-          canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,boatName:opt.boatName,boatModel:opt.boatModel,
-          logo:opt.logo,hull:opt.hull,engineCount:opt.engineCount,engine:opt.engine,secondEngine:opt.secondEngine,
-          engineModel:opt.engineModel,secondEngineModel:opt.secondEngineModel,
+          ...boatSettings(router),source:opt.profileSource,engine:opt.engine,secondEngine:opt.secondEngine,
+          canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },
         parallel:prefix==='navigation.tripComputerTest',
