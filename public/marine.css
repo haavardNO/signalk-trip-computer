@@ -1,0 +1,48 @@
+#health{position:relative}
+#health:after{content:"";position:absolute;top:4px;right:4px;background:var(--muted);height:8px;width:8px;border-radius:50%}
+#health.alert:after{background:var(--gold)}
+#health.active:after{background:var(--green)}
+#marineSettings label{display:flex;justify-content:space-between;align-items:center;margin:.5em 0}
+#marineSettings input{width:22px;height:22px;accent-color:var(--blue)}
+#panel.one{grid-template-columns:100%}
+#panel.one #motion{grid-area:1/1}
+#panel.one #readout{grid-row:2;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.7em;align-items:center}
+#panel.one .metric{flex-direction:column}
+#panel.one .distance,#panel.one .elapsed{font-size:1.6em}
+#panel .custom>svg{height:auto;max-height:none}
+#panel .custom svg svg{height:70px;width:244px;max-height:none}
+
+#panel .custom svg svg text:first-child{font-size:10px}
+#panel .custom svg svg text:nth-child(2){font-size:14px}
+#panel .tank progress{width:30%;accent-color:var(--gold)}
+#panel .overview-soc{cursor:pointer}
+#energy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75em;margin-top:.8em}
+#energy article{display:block;text-align:left;background:linear-gradient(140deg,var(--panel),var(--inner));min-width:0}
+#energy h3{font-size:1.12em;margin:0 0 .5em}
+#energy strong{font-size:2em;color:var(--gold)}
+#energy article:nth-child(2) strong{color:var(--green)}
+#energy progress{display:block;width:100%;accent-color:var(--green);height:2em}
+#energy svg{display:block;width:100%}
+.erow{display:flex;justify-content:space-between;align-items:baseline;gap:.75em;padding:.65em 0;border-top:1px solid var(--line)}
+.erow span{color:var(--muted)}
+#energy .etotal{grid-column:1/-1;display:flex;flex-flow:row wrap;justify-content:space-between;gap:.6em}
+.etotal .erow{border:0;padding:0}
+.pulse{animation:pulseFlow 1.6s linear infinite}
+@keyframes pulseFlow{to{stroke-dashoffset:-26}}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+@media(max-width:1050px){header{flex-wrap:wrap}header nav{order:3;width:100%}header nav button{flex:1}}
+@media(max-width:740px){#energy{grid-template-columns:1fr}#panel.one #readout{grid-template-columns:1fr 1fr}#panel .tank progress{width:80%}#panel .custom svg text[font-size="15"]{font-size:15px}}
+@media(max-width:440px){.brand span{display:none}.tools{margin-left:auto}}
+#panel .tank span,#panel .tank b{white-space:nowrap}
+#panel .tank progress{min-width:0;flex:1 1 auto}
+#panel .tank{padding-inline:.25em}
+
+@media(max-width:600px){#panel .tank progress{flex:none}}
+#panel.one .tank progress{flex:none;width:80%}
+#panel .custom svg svg{pointer-events:all}
+#prefs #marineSettings label{display:flex}
+#statusBox #bar{flex-wrap:wrap}
+#logHealth{border-top:1px solid var(--line);padding:1em 0;line-height:1.6;overflow-wrap:anywhere}
+#logHealth>div:first-child{font-weight:650;font-size:1.1em}
+#logHealth .connected{color:var(--green)}
+#logHealth .attention{color:var(--gold)}

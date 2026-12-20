@@ -153,6 +153,7 @@ async function readLogStatus(){
 const formValues=()=>Object.fromEntries(fields.map(id=>[id,$(id).value]))
 $('count').onchange=prefLabels
 $('settings').onclick=()=>{
+  marineForm()
   $('share').checked=false
   $('prefError').hidden=true
   $('boatName').value=data?.profile?.boatName||''
@@ -200,6 +201,7 @@ $('prefs').onsubmit=async e=>{
   // Dock presentation overrides stay on this device even with a shared boat profile.
   prefs.dockDrive=selected.dockDrive
   if(!demo) delete prefs.hull
+  saveMarine()
   layout=selected.layout
   localStorage.tcLayout=layout
   delete prefs.layout
@@ -478,7 +480,7 @@ function sample() {
       live.details.ranges=[[900,.25,.03],[900,1.2,.05],[1800,3.8,.12],[1800,6,.2],[2700,13.55,.6],[0,0,0]]
         .map(([seconds,nm,share])=>({seconds,nm,litres:share*live.display.fuelUsedLitres,complete:true}))
   }
-  return {profile,live,last:{...live,active:false,state:'finished',samples:live.samples.map(([t,...rest])=>[t-86400,...rest]),startTime:live.startTime-86400000,endTime:Date.now()-86400000}}
+  return {telemetry:marineDemo(live.display),profile,live,last:{...live,active:false,state:'finished',samples:live.samples.map(([t,...rest])=>[t-86400,...rest]),startTime:live.startTime-86400000,endTime:Date.now()-86400000}}
 }
 function render() {
   const day=document.documentElement.classList.contains('day')
@@ -487,16 +489,21 @@ function render() {
   $('settings').title=$('settings').ariaLabel
   $('settings').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0')
   $('live').textContent=tr('Overview','Oversikt')
-  $('summary').textContent=tr('Last trip','Siste tur')
+  $('summary').textContent=tr('Electrical','Elektrisk')
+  $('health').ariaLabel='Status'
+  $('health').innerHTML=icon('M1 12h5l4-9 4 18 4-9h5')
+  $('health').onclick=()=>$('statusBox').showModal()
+  $('energy').hidden=!electricPage
+  if(electricPage)drawElectric()
   $('details').textContent=tr('Trip data','Turdata')
   $('details').setAttribute('aria-pressed',details)
   $('graphs').textContent=tr('Charts','Grafer')
   $('graphs').setAttribute('aria-pressed',graphs)
   $('dock').setAttribute('aria-pressed',docking)
   $('fdock').hidden=!docking
-  document.querySelector('footer').hidden=docking
-  $('live').setAttribute('aria-pressed',!docking&&!summary&&!graphs&&!details)
-  $('summary').setAttribute('aria-pressed',summary&&!graphs&&!details)
+  document.querySelector('footer').hidden=docking||electricPage
+  $('live').setAttribute('aria-pressed',!electricPage&&!docking&&!summary&&!graphs&&!details)
+  $('summary').setAttribute('aria-pressed',electricPage)
   $('lang').textContent=no?'EN':'NO'
   document.documentElement.lang=no?'nb':'en'
   $('theme').innerHTML=icon(day?'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z':'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0')
@@ -510,21 +517,21 @@ function render() {
   $('state').className=r?.active?'':'idle'
   $('state').textContent=offline?tr('Disconnected','Frakoblet'):!data?tr('Connecting…','Kobler til…'):
     !r?tr('No completed trip','Ingen avsluttet tur'):names()[r.state]
-  $('clock').textContent=r?.startTime?stamp(r.startTime)+(r.endTime?' – '+stamp(r.endTime):''):''
   const warn=error||(!offline && r?.tripTime>10 && r.fuelCoverage<0.999?
     tr('Incomplete fuel data','Ufullstendige drivstoffdata')+' · '+fmt(r.display.fuelCoveragePercent,1)+' %':'')
   const sync=data?.profile?.sync
   const issue=sync && sync.state!=='ok'?sourceText(data.profile):''
-  $('warning').hidden=!warn&&!issue
-  $('warning').textContent=[warn,issue].filter(Boolean).join(' · ')
+  $('warning').hidden=!warn
+  $('warning').textContent=warn
+  logHealth(docking?(dockError?null:dockProfile||data?.profile):data?.profile)
+  $('health').className=offline||warn||issue||docking&&dockError||sync?.pending?'alert':r?.active?'active':''
   $('distribution').hidden=!graphs||!r
   $('report').hidden=!details||!r
-  $('panel').hidden=docking||graphs||details||!r
+  $('panel').hidden=electricPage||docking||graphs||details||!r
   if(docking) {
     $('warning').hidden=true
     $('state').textContent=dockError?tr('Disconnected','Frakoblet'):demo?tr('Simulated','Simulert'):'Dock'
     $('state').className=dockError?'idle':''
-    $('clock').textContent=''
     drawDock()
     return
   }
@@ -556,11 +563,13 @@ function render() {
   const label=avg?tr('Average','Snitt'):tr('Now','Nå')
   const speed=avg?d.averageSpeedKnots:d.currentSpeedKnots
   instruments(r,avg,speed,rate,economy,lph,per)
+  marineGauges(r,distanceMode?per:lph)
   const alternate=distanceMode?fmt(d[rate])+' '+lph:fmt(d[economy],2)+' '+per
   $('readout').innerHTML=`<div><small>${tr('Distance','Distanse')}</small><div class="distance">${fmt(d.distanceNM,2)} <em>nm</em></div></div>
     <div><small>${tr('Trip time','Turtid')}</small><div class="elapsed">${d.tripTime}</div></div>
     <div class="metric"><span>${tr('Fuel used','Diesel brukt')}</span><b>${fmt(d.fuelUsedLitres)} L</b></div>
     <div class="metric"><span>${tr('Economy','Forbruk')}</span><b>${alternate}</b></div>${battery}`
+  marineReadout(level,soc)
   const cell=(title,v,cls='')=>`<div><small>${title}</small><b class="${cls}">${v}</b></div>`
   const meter=(label,value,limit,digits,cls='')=>{
     const percent=value==null?0:Math.min(100,100*value/limit)
@@ -618,7 +627,7 @@ async function send(action) {
 }
 $('details').onclick=()=>{leaveDock();graphs=false;details=true;if(!data?.last)summary=false;render()}
 $('switchTrip').onclick=()=>{summary=!summary;cursor=null;render()}
-$('summary').onclick=()=>{leaveDock();details=false;graphs=false;summary=true;render()}
+$('summary').onclick=()=>{leaveDock();details=graphs=summary=false;electricPage=true;render()}
 $('live').onclick=()=>{leaveDock();details=false;graphs=false;summary=false;render()}
 $('graphs').onclick=()=>{leaveDock();details=false;cursor=null;graphs=true;if(!data?.last)summary=false;render()}
 $('period').onclick=()=>{cursor=null;summary=!summary;render()}
@@ -641,6 +650,7 @@ dialog.onclose=()=>{if(dialog.returnValue==='ok')send(command);else command=''}
 const dockDisplay={mode:'angle',band:null}
 let dockProfile=null,dockData=null,dockError=false,dockTimer,dockRequest,scenario=1
 function leaveDock(){
+  electricPage=false
   if(!docking)return
   docking=false
   clearTimeout(dockTimer)
@@ -669,6 +679,7 @@ async function pollDock(){
   dockTimer=setTimeout(pollDock,500)
 }
 $('dock').onclick=()=>{
+  electricPage=false
   if(docking)return
   docking=true
   summary=graphs=details=dockError=false

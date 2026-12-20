@@ -7,6 +7,8 @@ const now=()=>Date.now()/1000
 const choice=(title,...values)=>({type:'string',title,enum:values,default:values[0]})
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
 const properties={
+  fixedSolar:{type:'string',title:'Fixed solar · path prefix',default:'electrical.solar.fixed'},
+  mobileSolar:{type:'string',title:'Mobile solar · path prefix',default:'electrical.solar.mobile'},
   dockDrive:choice('Dock · steering','Auto','Rudder','Twin IPS'),
   steeringPath:{type:'string',title:'Dock · common rudder / IPS angle path (radians, positive to starboard)',default:'steering.rudderAngle',maxLength:180,pattern:'^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$'},
   startBattery:{type:'string',title:'Dock · start battery ID (voltage)',default:'fomleMonitor-second',pattern:'^[a-zA-Z0-9_-]+$'},
@@ -43,7 +45,7 @@ function sharedProfile(c) {
   }
 }
 module.exports=app=>{
-  let dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
+  let telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
     description:'Beta · Automatic trip detection using GPS and engine data',
@@ -115,6 +117,7 @@ module.exports=app=>{
       paths.set(second+'load','legacyLoad2')
     }
     if(opt.battery) paths.set('electrical.batteries.'+opt.battery+'.capacity.stateOfCharge','soc')
+    telemetry=new (require('./telemetry'))(opt)
     dock=new (require('./dock'))({...opt,dockBattery:opt.dockBattery||opt.battery||'fomleMonitor'})
     const dir=app.getDataDirPath()
     fs.mkdirSync(dir,{recursive:true})
@@ -126,7 +129,7 @@ module.exports=app=>{
     const stamps={}
     try {
       app.subscriptionmanager.subscribe({context:'vessels.self',
-        subscribe:Array.from(new Set([...paths.keys(),...dock.paths.keys()]),path=>({path,policy:'instant',minPeriod:200}))},
+        subscribe:Array.from(new Set([...paths.keys(),...dock.paths.keys(),...telemetry.keys]),path=>({path,policy:'instant',minPeriod:200}))},
       unsubs,e=>app.setPluginError(String(e)),delta=>{
         if(!computer) return
         for(const u of delta.updates||[]) {
@@ -134,6 +137,7 @@ module.exports=app=>{
           if(!Number.isFinite(stamp)||stamp<t-opt.timeout||stamp>t+5) continue
           const data={}
           for(const {path,value} of u.values||[]) {
+            telemetry.input(path,value,stamp)
             dock.input(path,value,stamp,t)
             const key=paths.get(path)
             if(key && (computer.c.twin||!key.endsWith("2")) && !(stamp<stamps[key])) {
@@ -154,7 +158,7 @@ module.exports=app=>{
       if(opt.profileSource==='Loggbok') {
         sync=require('./loggbok').syncProfile(app,computer,opt,()=>{save(now());publish(now())})
       }
-      timer=setInterval(()=>{dock.read(now());update()},1000)
+      timer=setInterval(()=>{const t=now();telemetry.read(t,computer,dock.read(t));update()},1000)
       app.setPluginStatus('Publishing to '+prefix)
     } catch(e) { plugin.stop(); throw e }
   }
@@ -170,7 +174,9 @@ module.exports=app=>{
   }
   function boatSettings(router){
     const c=computer.c
-    return {sync:computer.sync,imported:!!computer.profileSnapshot,canConfirm:!!router.access&&!computer.trip&&!computer.pending,
+    const active=computer.profileSnapshot
+    return {activeProfile:active?{revision:active.revision,syncedAt:active.syncedAt,mapping:active.mapping}:null,
+      sync:computer.sync,imported:!!computer.profileSnapshot,canConfirm:!!router.access&&!computer.trip&&!computer.pending,
       boatName:c.boatName,boatModel:c.boatModel,logo:c.logo,hull:c.hull,engineCount:c.engineCount,
       engineModel:c.engineModel,secondEngineModel:c.secondEngineModel,dockDrive:c.dockDrive}
   }
@@ -222,6 +228,7 @@ module.exports=app=>{
           canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },
+        telemetry:telemetry.read(t,computer,dock.read(t)),
         parallel:prefix==='navigation.tripComputerTest',
         live:formatted(computer.dashboard(t)),last:last?formatted(last):null
       })

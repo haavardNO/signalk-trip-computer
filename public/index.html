@@ -6,19 +6,20 @@
 <meta name="theme-color" content="#081017">
 <title>Trip Computer · Signal K</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=6">
 <script src="dock-view.js?v=2" defer></script>
-<script src="app.js" defer></script>
+<link rel="stylesheet" href="marine.css">
+<script src="marine.js" defer></script>
+<script src="app.js?v=6" defer></script>
 </head>
 <body>
 <header>
 <div class="brand"><img id="logo" src="icon.png" alt=""><span>Trip Computer</span></div>
 <nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button></nav>
-<div class="tools"><button id="settings" aria-haspopup="dialog"></button><button id="theme"></button><button id="full"></button></div>
+<div class="tools"><button id="settings" aria-haspopup="dialog"></button><button id="theme"></button><button id="full"></button><button id="health"></button></div>
 </header>
 <main>
-<section id="bar"><span id="state"></span><span id="mode"></span><span id="clock"></span></section>
-<section id="warning" role="status" hidden></section>
+<section id="energy" hidden></section>
 <section id="fdock" hidden><div class="fd-dock">
 <div class="fd-instruments"><div class="fd-dial"><div id="dockInstrument"></div><button type="button" id="dockArc"></button></div></div>
 <div class="fd-part fd-line">
@@ -53,9 +54,13 @@
 <footer><span id="note"></span><button id="hold"></button><button id="action"></button></footer>
 </main>
 <dialog><form method="dialog"><h2></h2><p></p><button id="cancel" value="cancel"></button><button id="ok" value="ok"></button></form></dialog>
+<dialog id="statusBox"><section id="bar"><span id="state"></span><span id="mode"></span></section>
+<section id="warning" role="status" hidden></section><section id="logHealth"></section>
+<form method="dialog"><button>OK</button></form></dialog>
 <dialog id="preferences" aria-labelledby="prefTitle">
 <form method="dialog" id="prefs">
 <div class="prefhead"><h2 id="prefTitle"></h2><button type="button" id="lang"></button></div>
+<div id="marineSettings"></div>
 <label><span id="layoutLabel"></span><select id="layout"></select></label>
 <label><span id="logoLabel"></span><select id="boat"></select></label>
 <label><span id="dockDriveLabel"></span><select id="dockDrive"></select></label>

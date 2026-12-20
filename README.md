@@ -2,11 +2,20 @@
 
 # Signal K Trip Computer
 
-**0.5.2** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.6.0** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+
+## Overview and electrical instruments in 0.6.0
+
+The status button shows trip and Loggbok status, active boat and engine mappings, revision and sync time. Pending changes are identified separately from the profile used during a trip. Select one full-width dial or two dials in Settings. Speed uses 0–12 kn, then 0–26 kn or 0–35 kn for a planing hull. Select “Use server speed scale” for the legacy speed gauge. The standard SOG and fuel graphs can be enabled independently. Tap the bottom SOG arc for rudder or load, and the battery for SOC or trip change. These preferences are stored on the display device.
+
+The dashboard subscribes to both tanks at `tanks.fuel.bb.currentLevel` and `tanks.fuel.stb.currentLevel` (fractions). A single tank displays BB. Electrical uses the SOC bank for voltage and net current, the configured starter battery, `electrical.alternators.port.current`, and `electrical.loads.house.current`. The two configurable solar prefixes default to `electrical.solar.fixed` and `electrical.solar.mobile`. Each provides `power` (W), `current` (A), and the simulator-specific `energyToday` (J). Totals require both sources. Positive bank current means charging. The flow diagram displays measured values and has no control outputs.
+
+Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in memory and reset on plugin restart. The time base is real server time even when simulation is accelerated. The local Fomle GPX simulator is excluded from the public repository. For that simulator select the port engine, Semi-displacement hull and default battery IDs. Avoid mixing simulated data with real vessel sources.
+
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.5.2.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.0.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
@@ -68,7 +77,7 @@ The RPM and flow bars use each engine’s limits. The boat fuel gauge uses their
 
 The bundled web app polls the local plugin every two seconds. Use the NO/EN, day/night and fullscreen controls. The overview shows boat speed, total fuel flow, elapsed time and distance. Each configured engine has its own RPM, load, L/h, L/nm, litres and running time. Per-engine economy uses the same boat distance and speed for both engines. Totals use unrounded measurements.
 
-**Keep trip open** disables automatic stopping until you resume it. Manual start and end require confirmation. **Last trip** shows the previous completed trip with averages, including while a new trip is running. Time stamps use the tablet's clock zone. Missing readings appear as dashes. If disconnected, verify the plugin is enabled and sign in to Signal K on the same origin.
+**Keep trip open** disables automatic stopping until you resume it. Manual start and end require confirmation. **Trip data → Last trip** shows the previous completed trip with averages, including while a new trip is running. Time stamps use the tablet's clock zone. Missing readings appear as dashes. If disconnected, verify the plugin is enabled and sign in to Signal K on the same origin.
 
 **Charts → Over time** plots engine load, fuel flow and RPM on the same elapsed-time axis. Tap to inspect all three values. Samples are saved locally every 10 seconds and at trip end. After 3,600 points the interval doubles, retaining alternate points. Gaps indicate missing data. No time series can be reconstructed for trips saved before this feature.
 

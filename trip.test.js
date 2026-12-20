@@ -669,7 +669,7 @@ test('Loggbok 0.6 twin mapping follows IDs across restart and reordering, never 
 test('Loggbok plugin subscribes to both configured paths and publishes no copied profile',async t=>{
   const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'tc-lb-'))
   let sub,send,confirm,read,body
-  const raw={...boatProfile(),engines:[{id:'p',position:'port'},{id:'s',position:'starboard'}]}
+  const raw={...boatProfile(),revision:'17',engines:[{id:'p',position:'port'},{id:'s',position:'starboard'}]}
   const plugin=require('./index')({getDataDirPath:()=>dir,setPluginStatus(){},
     pluginsMap:{'signalk-loggbok':{getBoatProfile:()=>raw}},
     subscriptionmanager:{subscribe(s,o,e,cb){sub=s.subscribe;send=values=>cb({updates:[{values}]})}},
@@ -683,6 +683,8 @@ test('Loggbok plugin subscribes to both configured paths and publishes no copied
   assert.ok(sub.some(s=>s.path==='propulsion.starboard.revolutions'))
   confirm(read().profile.sync.proposal)
   assert.equal(read().profile.engineCount,2)
+  assert.deepEqual(read().profile.activeProfile.mapping.map(m=>m.path),['port','starboard'])
+  assert.equal(read().profile.activeProfile.revision,raw.revision)
   send([{path:'propulsion.starboard.revolutions',value:21}])
   assert.equal(read().live.engines.starboard.currentRevolutions,21)
   await start()
@@ -742,4 +744,52 @@ test('Loggbok PropertyValues takes over after an authenticated HTTP fallback is 
   assert.equal(calls,1)
   sync.stop()
   assert.ok(released)
+})
+
+test('Fomle GPX Node-RED messages reach the dashboard and expire',t=>{
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'tc-gpx-'))
+  const fixture=require('node:path').join(__dirname,'simulator/Fomle-Elektrisk.json')
+  if(!fs.existsSync(fixture))return t.skip('Optional local GPX fixture')
+  const nodes=JSON.parse(fs.readFileSync(fixture))
+  const simulate=new Function('msg','context','node','Date',nodes.find(n=>n.type==='function').func)
+  let state,clock=Date.now(),read,send
+  const run=payload=>simulate({payload},{get:()=>state,set:(k,v)=>state=v},{status(){}},class extends Date {static now(){return clock}})
+  const plugin=require('./index')({getDataDirPath:()=>dir,setPluginStatus(){},handleMessage(){},
+    subscriptionmanager:{subscribe(s,u,e,cb){
+      const paths=new Set(s.subscribe.map(v=>v.path))
+      send=messages=>cb({updates:[{values:messages.filter(m=>paths.has(m.topic)).map(m=>({path:m.topic,value:m.payload}))}]})
+    }}})
+  plugin.registerWithRouter({get(k,f){if(k==='/dashboard')read=()=>{
+    let body
+    f({},{set(){return this},json(v){body=v}})
+    return body.telemetry
+  }},post(){},access(){return {post(){}}}})
+  plugin.start()
+  t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true})})
+  run('reset');run('start');clock+=1000
+  send(run('tick')[0])
+  const d=read()
+  for(const key of ['speed','rate','angle','load','voltage','start','amps','alt','loads','soc','fixedpower','mobilepower','fixedenergyToday','mobileenergyToday','bb','sb'])
+    assert.ok(Number.isFinite(d[key]),key)
+  assert.ok(d.fixedpower>0&&d.mobilepower>0)
+  assert.ok(Math.abs(d.amps-d.alt-d.fixedcurrent-d.mobilecurrent+d.loads)<1e-6)
+  assert.equal(d.rows.length,1)
+  assert.equal(d.sun.length,1)
+  run('off');clock+=1000;send(run('tick')[0])
+  assert.equal(read().mobilepower,0)
+  send(run('stop')[0])
+  assert.equal(read().alt,0)
+  assert.equal(read().speed,0)
+})
+
+test('Electrical telemetry preserves zero, rejects stale samples and keeps bounded history',()=>{
+  const source=new (require('./telemetry'))({fixedSolar:'electrical.solar.panel'})
+  const computer={read:()=>null,c:{}},read=t=>source.read(t,computer,{speed:null})
+  source.input('electrical.solar.panel.power',0,10)
+  source.input('electrical.solar.panel.power',123,9)
+  assert.equal(read(12).fixedpower,0)
+  assert.equal(read(21).fixedpower,null)
+  for(let i=22;i<=4000;i++)read(i)
+  assert.ok(read(4000).sun.length<=181)
+  assert.ok(read(4000).rows.length<=201)
 })
