@@ -769,7 +769,7 @@ test('Fomle GPX Node-RED messages reach the dashboard and expire',t=>{
   run('reset');run('start');clock+=1000
   send(run('tick')[0])
   const d=read()
-  for(const key of ['speed','rate','angle','load','voltage','start','amps','alt','loads','soc','fixedpower','mobilepower','fixedenergyToday','mobileenergyToday','bb','sb'])
+  for(const key of ['speed','rate','angle','load','voltage','start','amps','alt','loads','soc','fixedpower','mobilepower','fixedenergyToday','mobileenergyToday','bb','sb','aftCabin','cockpit','cabin','refrigerator','coolBox'])
     assert.ok(Number.isFinite(d[key]),key)
   assert.ok(d.fixedpower>0&&d.mobilepower>0)
   assert.ok(Math.abs(d.amps-d.alt-d.fixedcurrent-d.mobilecurrent+d.loads)<1e-6)
@@ -792,4 +792,50 @@ test('Electrical telemetry preserves zero, rejects stale samples and keeps bound
   for(let i=22;i<=4000;i++)read(i)
   assert.ok(read(4000).sun.length<=181)
   assert.ok(read(4000).rows.length<=201)
+})
+
+test('Signal K 2.30 plain router supports profile writes and confirmation between trips',async t=>{
+  const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'tc-router-'))
+  let config={boatName:'Initial'},result
+  const plugin=require('./index')({getDataDirPath:()=>dir,setPluginStatus(){},handleMessage(){},
+    readPluginOptions:()=>({configuration:config}),savePluginOptions:(v,done)=>{config=v;done()},
+    onPropertyValues(key,fn){fn([{value:()=>boatProfile()}]);return ()=>{}},
+    subscriptionmanager:{subscribe(){}}})
+  t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true})})
+  const get={},post={}
+  plugin.registerWithRouter({get(k,f){get[k]=f},post(k,f){post[k]=f}})
+  const res={set(){return this},sendStatus(v){result=v},json(v){result=v}}
+  function profile(){get['/dashboard']({},res);return result.profile}
+  function write(k,body,action){post[k]({is:()=>true,body,params:{action}},res);return result}
+  plugin.start()
+  assert.equal(profile().canShare,true)
+  write('/profile',{boatName:'Fredli'})
+  assert.equal(config.boatName,'Fredli')
+  plugin.start({profileSource:'Loggbok'})
+  await new Promise(resolve=>setImmediate(resolve))
+  const proposal=profile().sync.proposal
+  assert.ok(proposal)
+  assert.equal(profile().canShare,false)
+  assert.equal(write('/profile',{boatName:'Other'}),409)
+  write('/control/:action',{},'start')
+  assert.equal(profile().canConfirm,false)
+  assert.equal(write('/confirm-mapping',proposal),409)
+  write('/control/:action',{},'stop')
+  assert.equal(profile().canConfirm,true)
+  assert.equal(write('/confirm-mapping',proposal).confirmed,true)
+  assert.equal(profile().sync.state,'ok')
+})
+
+test('Baltic temperatures use configured Kelvin paths, preserve zero and expire',()=>{
+  const source=new (require('./telemetry'))({coolBoxPath:'environment.inside.ice.temperature'})
+  const read=t=>source.read(t,{read:()=>null,c:{}},{speed:null})
+  source.input('environment.inside.ice.temperature',273.15,10)
+  source.input('environment.inside.cabin.temperature',294.25,10)
+  source.input('environment.inside.cockpit.temperature',22,10)
+  const d=read(11)
+  assert.equal(d.cabin,21.1)
+  assert.equal(d.coolBox,0)
+  assert.equal(d.cockpit,null)
+  assert.equal(d.refrigerator,null)
+  assert.equal(read(191).cabin,null)
 })

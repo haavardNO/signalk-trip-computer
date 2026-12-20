@@ -2,7 +2,13 @@
 
 # Signal K Trip Computer
 
-**0.6.0** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.6.1** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+
+## Baltic temperatures in 0.6.1
+
+Trip data shows the Scand Baltic floor plan when the active boat model contains Baltic. Enter Scand Baltic in the manual boat model field or use the Loggbok profile. These are current readings, including when reviewing a past trip. Configure the five temperature paths in Plugin Config. Defaults are environment.inside.{aftCabin,cockpit,cabin,refrigerator,coolBox}.temperature in kelvin. Missing readings and readings older than three minutes display a dash.
+
+Version 0.6.1 also supports engine mapping and profile writes on the standard Express router used by Signal K 2.30. Confirm engine mappings between trips.
 
 ## Overview and electrical instruments in 0.6.0
 
@@ -15,7 +21,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.0.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.1.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
@@ -39,7 +45,7 @@ One or two confirmed propulsion engines remain visible without RPM. Missing rati
 In Plugin Config, select the hull, logo, engine count and gauge scale independently. Existing installations default to Planing, Trip Computer and Dynamic. Change hull and band settings between trips. Display settings apply on the next dashboard refresh after configuration is loaded.
 
 - **Planing** keeps the configurable planing estimate. Zero disables both planing rows.
-- **Semi-displacement** and **Displacement** replace planing with speed bands. Enter increasing limits in knots, e.g. `3,6,9,15,23`. A boundary belongs to the higher band. Time and distance integrate valid speed over ground, including drift. They can differ from the GPS track total. Fuel requires simultaneous fresh speed and fuel readings from all configured engines. An asterisk indicates partial coverage.
+- Speed bands remain available for internal statistics and are hidden from Trip data.
 - **Dashboard logo** selects Trip Computer, Scand, NordWest or None. The app launcher icon stays unchanged.
 - **Dynamic** retains the 24 kn scale that doubles as needed. **Fixed** uses the specified full scale. **Automatic** switches above the low limit and returns at or below the low limit minus the margin. The default 15/35 kn with a 2 kn margin returns at 13 kn. For a semi-displacement boat reaching 26 kn, try 10/30 kn with a 2 kn margin. These controls do not change GPS filtering.
 

@@ -108,7 +108,7 @@ function configure(values) {
     const button=$('confirmMapping')
     button.disabled=!profile.canConfirm
     button.textContent=profile.canConfirm?tr('Confirm engine mapping','Bekreft motorkobling'):
-      tr('Requires admin route and no trip','Krever administratorrute og avsluttet tur')
+      tr('Wait until the trip has ended','Vent til turen er avsluttet')
     button.onclick=async()=>{
       button.disabled=true
       try{
@@ -469,7 +469,7 @@ function sample() {
   for(const m of Object.values(live.engines))
     Object.assign(m,{peakRPM:3330,peakLoadPercent:97,peakLPH:18.5})
   const logo=prefs.boat||'Trip Computer'
-  const profile={logo,scale:'Dynamic',secondEngine:'starboard'}
+  const profile={logo,boatModel:logo==='Nord West'?'NordWest 375':'Scand Baltic',scale:'Dynamic',secondEngine:'starboard'}
   if(logo==='Scand'||logo==='Nord West') {
     const scand=logo==='Scand'
     Object.assign(profile,{scale:'Automatic',lowKnots:scand?10:15,gaugeKnots:scand?30:35,hysteresis:2})
@@ -693,6 +693,7 @@ load()
 if(!demo) setInterval(load,2000)
 
 function tripTables(r) {
+  drawBaltic(data.profile,data.telemetry)
   const d=r.display,x=r.details||{},limits=x.limits||{}
   const finished=summary||r.endTime!=null
   $('reportTitle').textContent=finished?tr('Last trip','Siste tur'):names()[r.state]
@@ -724,14 +725,6 @@ function tripTables(r) {
     [tr('Speed coverage','Dekning av fartsdata'),number(x.speedCoverage,'%')],
     [tr('RPM coverage','Dekning av turtallsdata'),number(x.rpmCoverage,'%')]
   ])
-  const bounds=[0,...(limits.speedBands||[])]
-  const knots=v=>fmt(v,Number.isInteger(v)?0:1)
-  const ranges=x.ranges?table(tr('Speed bands','Fartsområder'),x.ranges.map((b,i)=>[
-    knots(bounds[i])+(bounds[i+1]?'–'+knots(bounds[i+1]):'+'),
-    time(b.seconds),number(b.nm,'',2),number(b.litres,'',2)+(b.litres!=null&&!b.complete?'*':'')
-  ]),['kn',tr('Time','Tid'),'nm','L'])+'<p class="rangeNote">'+
-    tr('Distance estimated from SOG.','Distanse beregnet fra fart over grunn.')+
-    (x.ranges.some(b=>!b.complete)?tr(' * Partial fuel data.',' * Ufullstendige forbruksdata.'):'')+'</p>':''
   const battery=table(tr('Battery','Batteri'),[
     [tr('SOC at departure','SOC ved avgang'),number(x.socStart,'%')],
     [finished?tr('Last SOC','Siste målte SOC'):tr('SOC now','SOC nå'),number(x.socLatest,'%')],
@@ -762,7 +755,7 @@ function tripTables(r) {
       metric('L/nm',v.currentLitresPerNM,v.averageLitresPerNM,null,2)
     ],columns)
   }).join('')
-  $('tables').innerHTML='<div>'+trip+mode+battery+ranges+'</div><div>'+flow+engines+costs+'</div>'
+  $('tables').innerHTML='<div>'+trip+mode+battery+'</div><div>'+flow+engines+costs+'</div>'
 }
 
 function dockDemo(){

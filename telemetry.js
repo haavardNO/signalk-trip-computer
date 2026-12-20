@@ -1,5 +1,7 @@
 'use strict'
 
+const zones={aftCabin:'Aft cabin',cockpit:'Cockpit',cabin:'Cabin',refrigerator:'Refrigerator',coolBox:'Cool box'}
+
 // Independent of trip boundaries. All history clocks use server seconds.
 module.exports=class Telemetry {
   constructor(c) {
@@ -13,6 +15,9 @@ module.exports=class Telemetry {
       const base=c[side+'Solar']||'electrical.solar.'+side
       if(!/^[\w-]+(?:\.[\w-]+)+$/.test(base))throw Error('Invalid solar prefix')
       for(const key of ['power','current','energyToday'])this.paths[side+key]=base+'.'+key
+    }
+    for(const zone of Object.keys(zones)){
+      this.paths[zone]=c[zone+'Path']||'environment.inside.'+zone+'.temperature'
     }
     this.values=new Map()
     this.keys=new Set(Object.values(this.paths))
@@ -28,8 +33,12 @@ module.exports=class Telemetry {
     const d={angle:dock.angle,start:dock.volt}
     for(const [key,path] of Object.entries(this.paths)){
       const item=this.values.get(path)
-      const age=key.endsWith('energyToday')?300:['bb','sb'].includes(key)?60:10
+      const age=Object.hasOwn(zones,key)?180:key.endsWith('energyToday')?300:['bb','sb'].includes(key)?60:10
       d[key]=item&&t-item.stamp<=age?item.value:null
+    }
+    for(const zone of Object.keys(zones)){
+      const v=d[zone]
+      d[zone]=v>=173.15&&v<=373.15?Math.round((v-273.15)*10)/10:null
     }
     for(const k of ['bb','sb'])if(d[k]<0||d[k]>1)d[k]=null
     if(d.amps!=null)d.amps*=this.sign
@@ -50,3 +59,8 @@ module.exports=class Telemetry {
     return {...d,t,rows:this.rows,sun:this.sun}
   }
 }
+
+module.exports.zoneOptions=Object.fromEntries(Object.entries(zones).map(([key,name])=>[key+'Path',{
+  type:'string',title:'Baltic · '+name+' temperature path (K)',default:'environment.inside.'+key+'.temperature',
+  pattern:'^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$',maxLength:180
+}]))

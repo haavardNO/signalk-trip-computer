@@ -7,6 +7,7 @@ const now=()=>Date.now()/1000
 const choice=(title,...values)=>({type:'string',title,enum:values,default:values[0]})
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
 const properties={
+  ...require('./telemetry').zoneOptions,
   fixedSolar:{type:'string',title:'Fixed solar · path prefix',default:'electrical.solar.fixed'},
   mobileSolar:{type:'string',title:'Mobile solar · path prefix',default:'electrical.solar.mobile'},
   dockDrive:choice('Dock · steering','Auto','Rudder','Twin IPS'),
@@ -172,24 +173,27 @@ module.exports=app=>{
       try { save(now()) } finally { computer=null }
     }
   }
-  function boatSettings(router){
+  function boatSettings(){
     const c=computer.c
     const active=computer.profileSnapshot
     return {activeProfile:active?{revision:active.revision,syncedAt:active.syncedAt,mapping:active.mapping}:null,
-      sync:computer.sync,imported:!!computer.profileSnapshot,canConfirm:!!router.access&&!computer.trip&&!computer.pending,
+      sync:computer.sync,imported:!!computer.profileSnapshot,canConfirm:!computer.trip&&!computer.pending,
       boatName:c.boatName,boatModel:c.boatModel,logo:c.logo,hull:c.hull,engineCount:c.engineCount,
       engineModel:c.engineModel,secondEngineModel:c.secondEngineModel,dockDrive:c.dockDrive}
   }
   plugin.registerWithRouter=router=>{
-    const canShare=!!(router.access && app.readPluginOptions && app.savePluginOptions)
+    // Signal K 2.30 protects /plugins at the server level. Newer servers
+    // expose per-route permissions, so keep an explicit admin scope there.
+    const admin=typeof router.access==='function'?router.access('admin'):router
+    const canShare=typeof app.readPluginOptions==='function' && typeof app.savePluginOptions==='function'
     router.get('/profile',(req,res)=>computer?
       res.set('Cache-Control','no-store').json(sharedProfile(computer.c)):res.sendStatus(503))
-    if(router.access) router.access('admin').post('/confirm-mapping',(req,res)=>{
+    admin.post('/confirm-mapping',(req,res)=>{
       if(!req.is('application/json')) return res.sendStatus(415)
       if(!sync?.confirm(req.body)) return res.sendStatus(409)
       res.json({confirmed:true})
     })
-    if(canShare) router.access('admin').post('/profile',(req,res)=>{
+    if(canShare) admin.post('/profile',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       if(computer.sync) return res.sendStatus(409)
       if(!req.is('application/json')) return res.sendStatus(415)
@@ -216,7 +220,7 @@ module.exports=app=>{
       const t=now(), twin=!!computer.c.twin
       const first=computer.read('load',t), second=twin?computer.read('load2',t):first
       const load=first==null||second==null?null:50*(first+second)
-      return res.set('Cache-Control','no-store').json({...dock.read(t),load,twin,profile:boatSettings(router)})
+      return res.set('Cache-Control','no-store').json({...dock.read(t),load,twin,profile:boatSettings()})
     })
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)
@@ -224,7 +228,7 @@ module.exports=app=>{
       const t=now(), last=computer.dashboard(t,true)
       res.set('Cache-Control','no-store').json({
         profile:{
-          ...boatSettings(router),source:opt.profileSource,engine:opt.engine,secondEngine:opt.secondEngine,
+          ...boatSettings(),source:opt.profileSource,engine:opt.engine,secondEngine:opt.secondEngine,
           canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },

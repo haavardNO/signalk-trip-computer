@@ -15,7 +15,7 @@ function saveMarine(){
 }
 function marineDemo(d){
  const speed=12.4,rate=d.currentLitresPerHour
- return {speed,rate,angle:12,load:47,soc:74.8,bb:.68,sb:.52,amps:14.2,alt:0,loads:6.4,start:12.68,voltage:13.62,
+ return {aftCabin:19.4,cockpit:23.2,cabin:21.1,refrigerator:4.2,coolBox:6.8,speed,rate,angle:12,load:47,soc:74.8,bb:.68,sb:.52,amps:14.2,alt:0,loads:6.4,start:12.68,voltage:13.62,
  fixedpower:186,mobilepower:95,fixedcurrent:13.65,mobilecurrent:6.98,fixedenergyToday:4536000,mobileenergyToday:2088000,
  t:3600,rows:Array.from({length:201},(_,i)=>{const k=Math.sin((i-200)/10);return [3000+i*3,speed+k,rate+2*k,(rate+2*k)/(speed+k)]}),
  sun:Array.from({length:181},(_,i)=>[i*20,186+10*Math.sin((i-180)/11),95+23*Math.sin((i-180)/8)])}
@@ -186,4 +186,28 @@ function logHealth(p){
  if(profile.revision)line(tr('Profile revision ','Profilrevisjon ')+profile.revision)
  if(profile.syncedAt)line(tr('Last synced ','Sist synkronisert ')+stamp(profile.syncedAt))
  if(s.pending)line(tr('Change pending until trip ends','Endring venter til turen er ferdig')+(s.revision?' · '+s.revision:''),'attention')
+}
+
+function drawBaltic(profile,d){
+  const box=$('baltic')
+  box.hidden=!/baltic/i.test(profile?.boatModel||'')
+  if(box.hidden)return
+  const zones=[
+    ['aftCabin',tr('Aft cabin','Akterlugar'),18,42],
+    ['cockpit','Cockpit',36,52],
+    ['cabin',tr('Cabin','Kabin'),75,48],
+    ['refrigerator',tr('Fridge','Kjøleskap'),55,36],
+    ['coolBox',tr('Cool box','Kjøleboks'),49,63]
+  ]
+  if(!box.firstChild){
+    box.innerHTML='<h3></h3><div class="deck"><img src="baltic.png" alt="Scand Baltic">'+
+      zones.map(([,label,x,y],i)=>`<span style="left:${x}%;top:${y}%">${i+1}</span>`).join('')+
+      '</div><div class="zones">'+zones.map(()=>'<div><span></span><b></b></div>').join('')+'</div>'
+  }
+  box.querySelector('h3').textContent='Scand Baltic · '+tr('Live temperatures','Temperaturer nå')+(demo?' · DEMO':'')
+  box.querySelectorAll('.zones>div').forEach((el,i)=>{
+    const [key,label]=zones[i]
+    el.firstChild.textContent=(i+1)+' · '+label
+    el.lastChild.textContent=Number.isFinite(d?.[key])?fmt(d[key])+' °C':'—'
+  })
 }
