@@ -19,7 +19,7 @@ const properties={
   engineModel:choice('Engine model',...models),
   secondEngineModel:choice('Second engine model','Same as first',...models),
   hull:choice('Hull type','Planing','Semi-displacement','Displacement'),
-  logo:choice('Dashboard logo','Trip Computer','Scand','Nord West','None'),
+  logo:{...choice('Dashboard logo','Trip Computer','Scand','Nord West','None'),enumNames:['Trip Computer','Scand','NordWest','None']},
   scale:choice('Speed gauge scale','Dynamic','Automatic','Fixed'),
   speedBands:{type:'string',title:'Speed bands for non-planing boats (kn, comma-separated)',default:'3,6,9,15,23'},
   parallel:{type:'boolean',title:'Parallel test mode – publish to navigation.tripComputerTest',default:true},
@@ -205,8 +205,13 @@ module.exports=app=>{
         res.json(sharedProfile(current.c))
       })
     })
-    router.get('/dock',(req,res)=>computer?
-      res.set('Cache-Control','no-store').json({...dock.read(now()),profile:boatSettings(router)}):res.sendStatus(503))
+    router.get('/dock',(req,res)=>{
+      if(!computer) return res.sendStatus(503)
+      const t=now(), twin=!!computer.c.twin
+      const first=computer.read('load',t), second=twin?computer.read('load2',t):first
+      const load=first==null||second==null?null:50*(first+second)
+      return res.set('Cache-Control','no-store').json({...dock.read(t),load,twin,profile:boatSettings(router)})
+    })
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       const opt=computer.c

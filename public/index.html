@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#081017">
 <title>Trip Computer · Signal K</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css">
-<script src="dock-view.js" defer></script>
+<link rel="stylesheet" href="style.css?v=3">
+<script src="dock-view.js?v=2" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -20,7 +20,7 @@
 <section id="bar"><span id="state"></span><span id="mode"></span><span id="clock"></span></section>
 <section id="warning" role="status" hidden></section>
 <section id="fdock" hidden><div class="fd-dock">
-<div id="dockInstrument"></div>
+<div class="fd-instruments"><div class="fd-dial"><div id="dockInstrument"></div><button type="button" id="dockArc"></button></div></div>
 <div class="fd-part fd-line">
 <div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="#48e4ea" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M14 2L4 14H11L10 22L20 9H13Z"/></svg><div><div class="fd-label">DC-strøm</div><div class="fd-sub" data-out="charge"></div></div></div>
 <div class="fd-value" style="color:var(--aqua)"><span data-out="current"></span> <span class="fd-unit">A</span></div>

@@ -604,8 +604,8 @@ test('IPS reads one common steering angle and expires it after three seconds',()
   assert.equal(d.read(15).angle,0)
 })
 test('Dock follows the model and supports independent local drive overrides',()=>{
-  const {dockSelection:select,dockInstrumentSvg:render}=require('node:vm').runInNewContext(
-    fs.readFileSync(require.resolve('./public/dock-view.js'),'utf8')+'\n;({dockSelection,dockInstrumentSvg})')
+  const {dockSelection:select,dockArc:render}=require('node:vm').runInNewContext(
+    fs.readFileSync(require.resolve('./public/dock-view.js'),'utf8')+'\n;({dockSelection,dockArc})')
   const profile={boatModel:'Nord West 375 Coupé',logo:'Scand'}
   const nw=select(profile,{})
   assert.ok(nw.ips)
@@ -614,9 +614,10 @@ test('Dock follows the model and supports independent local drive overrides',()=
   assert.equal(select({boatModel:'Scand 29 Baltic'},{}).ips,false)
   assert.equal(select({logo:'Nord West'},{}).ips,true)
   assert.equal(select({boatModel:'Other'},{}).ips,false)
-  const svg=render({angle:-12},nw,false,en=>en,()=> '—')
-  assert.equal(svg.match(/data-angle=/g).length,1)
-  assert.match(svg,/data-angle="-12"/)
+  const {svg,label}=render({angle:-12},nw,'angle',en=>en,String)
+  assert.equal((svg.match(/<circle/g)||[]).length,1)
+  assert.match(label,/12° port/)
+  assert.match(svg,/>P<\/tspan>/)
   assert.doesNotMatch(svg,/NaN|undefined/)
 })
 
@@ -687,4 +688,58 @@ test('Loggbok plugin subscribes to both configured paths and publishes no copied
   await start()
   assert.equal(read().profile.sync.state,'ok')
   assert.equal(read().live.engines.starboard.currentRevolutions,null)
+})
+
+test('Dock mode follows crossings and keeps a manual override within each speed band',()=>{
+  const mode=require('node:vm').runInNewContext(
+    fs.readFileSync(require.resolve('./public/dock-view.js'),'utf8')+'\n;dockMode')
+  const state={mode:'angle',band:null}
+  mode(state,4)
+  assert.equal(state.mode,'angle')
+  state.mode='load'
+  for(const speed of [4.5,5,null,4.9]) mode(state,speed)
+  assert.equal(state.mode,'load')
+  mode(state,5.1)
+  assert.equal(state.band,'load')
+  state.mode='angle'
+  for(const speed of [6,5,null,5.1]) mode(state,speed)
+  assert.equal(state.mode,'angle')
+  mode(state,4.9)
+  assert.equal(state.band,'angle')
+  mode(state,6)
+  assert.equal(state.mode,'load')
+  mode(state,4)
+  assert.equal(state.mode,'angle')
+})
+
+test('Overview SOC is available before a trip and expires independently of saved SOC',()=>{
+  const c=new Computer()
+  c.input(10,{soc:0.75})
+  assert.equal(c.dashboard(10).details.currentSoc,75)
+  assert.equal(c.dashboard(70).details.currentSoc,75)
+  assert.equal(c.dashboard(71).details.currentSoc,null)
+})
+
+test('Loggbok PropertyValues takes over after an authenticated HTTP fallback is denied',async t=>{
+  const c=new Computer({engineCount:1})
+  let listener, released=false, calls=0
+  t.mock.method(global,'fetch',async()=>{calls++;return {ok:false,status:401}})
+  const sync=syncProfile({onPropertyValues(key,cb){
+    assert.equal(key,'signalk-loggbok.getBoatProfile')
+    listener=cb
+    cb([undefined])
+    return ()=>{released=true}
+  }},c,{...c.c},()=>{})
+  t.after(()=>sync.stop())
+  const flush=()=>new Promise(resolve=>setImmediate(resolve))
+  await flush()
+  assert.equal(c.sync.state,'auth')
+  listener([undefined,{value:boatProfile}])
+  await flush()
+  assert.ok(sync.confirm(c.sync.proposal))
+  assert.equal(c.sync.state,'ok')
+  assert.equal(c.c.boatName,'Example')
+  assert.equal(calls,1)
+  sync.stop()
+  assert.ok(released)
 })

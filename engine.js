@@ -377,6 +377,8 @@ class Computer {
         seconds,nm:metres/1852,litres:fuelSeconds>0?litres:null,complete:fuelSeconds>=seconds-0.001
       })), cost, costPerNM:cost==null?null:ratio(cost*1852,report.distance),
       peakLPH:scaled(trip?.peaks?.total,3600000),
+      currentSoc:this.c.battery && !lastOnly && this.s.soc && t-this.s.soc.t<=60?
+        scaled(this.s.soc.v,100):null,
       socStart:sameBank?scaled(trip.socStart,100):null,
       socLatest:sameBank && (trip.endTime!=null || t-trip.socAt<=60)?scaled(trip.socLatest,100):null,
       planingTime:limits?.planingKnots && trip.speedTime?trip.planingTime:null,

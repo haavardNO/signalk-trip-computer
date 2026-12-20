@@ -1,7 +1,8 @@
 'use strict'
 
 // Only read the local plugin. Never send device credentials or follow redirects.
-async function readProfile(app) {
+async function readProfile(app,getProfile) {
+  if(getProfile) return getProfile()
   // Optional public provider supplied by the sibling plugin on secured servers.
   const provider=app.pluginsMap?.['signalk-loggbok']
   if(typeof provider?.getBoatProfile==='function') {
@@ -41,7 +42,7 @@ function parseProfile(p,c) {
   if(count===2 && paths[0]===paths[1]) throw Error('mapping')
   const make=clean(p.make),brand=make.toLowerCase().replace(/\s/g,'')
   const profile={boatId,revision:clean(p.revision),syncedAt:Number.isFinite(Date.parse(p.syncedAt))?p.syncedAt:null,
-    boatName:clean(p.boatName),boatModel:[make,clean(p.model)].filter(Boolean).join(' '),
+    boatName:clean(p.boatName),boatModel:[brand==='nordwest'?'NordWest':make,clean(p.model)].filter(Boolean).join(' '),
     logo:brand==='scand'?'Scand':brand==='nordwest'?'Nord West':'Trip Computer',
     hull:['Planing','Semi-displacement','Displacement'].includes(p.hull)?p.hull:'Unknown',
     engineCount:count||c.engineCount,twin:count?count===2:c.twin,motorIds:ids,
@@ -58,6 +59,7 @@ function parseProfile(p,c) {
 }
 function syncProfile(app,computer,manual,notify) {
   let stopped=false,busy=false,candidate=null,pending
+  let getProfile, refresh=false
   const signature=p=>JSON.stringify([p.boatId,p.mapping])
   const apply=()=>{
     if(pending===undefined||computer.trip||computer.pending) return
@@ -97,7 +99,7 @@ function syncProfile(app,computer,manual,notify) {
     if(stopped||busy) return
     busy=true
     try {
-      const raw=await readProfile(app)
+      const raw=await readProfile(app,getProfile)
       if(!stopped) evaluate(parseProfile(raw,manual))
     } catch(e) {
       if(stopped) return
@@ -105,7 +107,13 @@ function syncProfile(app,computer,manual,notify) {
       const state=['auth','count','boat','mapping','unsupported','none'].includes(e.message)?e.message:'offline'
       if(['boat','count','mapping'].includes(state)) computer.binding=null
       stage(null,state)
-    } finally {busy=false}
+    } finally {
+      busy=false
+      if(refresh && !stopped){
+        refresh=false
+        void poll()
+      }
+    }
   }
   function confirm(proposal){
     if(stopped||busy||computer.trip||computer.pending||!candidate||!computer.sync.proposal||
@@ -115,8 +123,16 @@ function syncProfile(app,computer,manual,notify) {
     return true
   }
   computer.sync={state:'waiting'}
+  const unsubscribe=app.onPropertyValues?.('signalk-loggbok.getBoatProfile',values=>{
+    const value=(values||[]).filter(Boolean).at(-1)?.value
+    const provider=typeof value==='function'?value:null
+    if(stopped||getProfile===provider) return
+    getProfile=provider
+    if(busy) refresh=true
+    else queueMicrotask(()=>{if(!busy) void poll()})
+  })
   poll()
   const timer=setInterval(poll,60000)
-  return {apply,confirm,poll,stop(){stopped=true;clearInterval(timer)}}
+  return {apply,confirm,poll,stop(){stopped=true;clearInterval(timer);unsubscribe?.()}}
 }
 module.exports={parseProfile,syncProfile}

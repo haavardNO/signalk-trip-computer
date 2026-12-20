@@ -28,24 +28,41 @@ function dockInstrumentSvg(d,{ips},day,tr,fmt){
    if(!(k%10)){let [x,y]=xy(a,70).split(' ');s+=T(x,+y+5,k*scale/50,15,ink,600)}
   }
   if(speed!=null)s+=P('M'+xy(end,112)+'L'+xy(end,83),ink,4)
-  s+=T(121,163,'SOG',14,dim,700)+T(121,216,fmt(speed),speed>=10?45:60,ink,700)+T(121,248,'kn',21,accent,600)+T(121,278,tr('SPEED OVER GROUND','FART OVER GRUNN'),13,dim,600)
+  s+=T(121,151,'SOG',14,dim,700)+T(121,207,fmt(speed),speed>=10?45:60,ink,700)+T(121,233,'kn',21,accent,600)
   s+='</g>'
-  const name=ips?'IPS':tr('Rudder','Ror')
-  const value=d.angle
-  const limit=Math.max(40,Math.ceil(Math.abs(value||0)/10)*10)
-  const y=245
-  const a=Number.isFinite(value)?Math.round(value):null
-  const c=a==null?dim:a<0?red:a>0?green:ink
-  const x=190+111*a/limit
-  s+=T(4,y+5,name,14,ink,600,'start')
-  s+=P('M79 '+y+'H190',day?'#f4cac5':'#71373f',7)+P('M190 '+y+'H301',day?'#b3e3d3':'#155344',7)
-  for(let k=-4;k<=4;k++)s+=P('M'+(190+27.75*k)+' '+(y+6)+'v'+(k%2?3:6),dim)
-  s+=P('M190 '+(y-8)+'v16',ink,1.5)
-  if(a!=null){
-    s+='<g data-angle="'+a+'">'+P('M190 '+y+'H'+x,c,7)+P('M'+(x-6)+' '+(y-13)+'h12l-6 9Z',ink,1,ink)+'</g>'
+  return '<svg viewBox="68 35 244 214" aria-hidden="true" font-family="Arial,sans-serif">'+s+'</svg>'
+}
+
+function dockMode(state,speed){
+  if(!Number.isFinite(speed)||speed===5) return
+  const band=speed>5?'load':'angle'
+  if(state.band!==band) Object.assign(state,{band,mode:band})
+}
+
+function dockArc(d,{ips},mode,tr,fmt){
+  const load=mode==='load'
+  const value=load?d.load:d.angle
+  const name=load?(d.twin?tr('Average engine load','Snittbelastning'):tr('Engine load','Motorbelastning')):ips?'IPS':tr('Rudder','Rorutslag')
+  const caption=load?'LOAD':ips?'IPS':'RUDDER'
+  const limit=load?100:Math.max(40,Math.ceil(Math.abs(value||0)/10)*10)
+  const pos=Number.isFinite(value)?Math.max(0,Math.min(1,load?value/limit:(1+value/limit)/2)):null
+  const color=load?'var(--blue)':value<0?'var(--red)':value>0?'var(--green)':'var(--ink)'
+  const number=pos==null?'—':fmt(Math.abs(value),0)
+  const unit=pos==null?'':load?' %':'°'
+  const side=pos==null||load||value===0?'':value<0?tr('port','babord'):tr('starboard','styrbord')
+  const shortSide=side?(value<0?tr('P','BB'):tr('S','SB')):''
+  const reading=number+unit+(side?' '+side:'')
+  // Match the centre of the speed dial. The lower arc sits just inside its rim.
+  const point=t=>{
+    const radians=(44-88*t)*Math.PI/180
+    return [190-87*Math.sin(radians),-38.7+87*Math.cos(radians)]
   }
-  s+=T(376,y+5,a==null?'—':Math.abs(a)+'°'+(a?tr(a<0?' P':' S',a<0?' BB':' SB'):''),16,c,650,'end')
-const base=276
-s+=T(79,base,limit+'°',13,red)+T(190,base,'0°',13,dim)+T(301,base,limit+'°',13,green)
-return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 35 380 '+(base-29)+'" font-family="Arial,sans-serif">'+s+'</svg>'
+  const trace=(from,to,color,opacity=1)=>
+    `<path d="M${point(from).join(' ')} A87 87 0 0 0 ${point(to).join(' ')}" stroke="${color}" opacity="${opacity}"/>`
+  const marker=pos==null?'':`<circle cx="${point(pos)[0]}" cy="${point(pos)[1]}" r="4.5" fill="${color}"/>`
+  const tracks=load?trace(0,1,'var(--line)'):trace(0,.5,'var(--red)',.45)+trace(.5,1,'var(--green)',.45)
+  return {label:name+' · '+reading,svg:`<svg viewBox="68 0 244 70" aria-hidden="true" font-family="Arial,sans-serif">
+    <text x="190" y="14" text-anchor="middle" fill="var(--muted)" font-size="10" font-weight="700" letter-spacing="1">${caption}</text>
+    <text x="190" y="35" text-anchor="middle" fill="var(--ink)" font-size="14" font-weight="650">${number}${unit}${shortSide?`<tspan dx="4" fill="${color}">${shortSide}</tspan>`:''}</text>
+    <g fill="none" stroke-width="5" stroke-linecap="round">${tracks}</g>${marker}</svg>`}
 }

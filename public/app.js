@@ -68,9 +68,9 @@ function configure(values) {
   }
   $('layoutLabel').textContent=tr('Screen layout · this device','Skjermvisning · denne enheten')
   options('layout',[['auto',tr('Automatic','Automatisk')],['full',tr('Always show engine data','Vis alltid motordata')],['focus',tr('Focus · gauges and trip','Fokus · instrumenter og tur')]],values.layout||layout)
-  const inherit=key=>demo?[]:[['',server+' · '+(profile[key]||'—')]]
+  const inherit=key=>demo?[]:[['',server+' · '+(profile[key]==='Nord West'?'NordWest':profile[key]||'—')]]
   const types=models.map(m=>[m,m==='Unspecified'?tr('Unspecified','Ikke angitt'):m])
-  options('boat',[...inherit('logo'),['Trip Computer'],['Scand'],['Nord West'],['None',tr('No logo','Uten logo')]],values.boat)
+  options('boat',[...inherit('logo'),['Trip Computer'],['Scand'],['Nord West','NordWest'],['None',tr('No logo','Uten logo')]],values.boat)
   $('dockDriveLabel').textContent=tr('Dock · steering','Dock · styring')
   const auto=['Auto',tr('Automatic','Automatisk')]
   options('dockDrive',[...inherit('dockDrive'),auto,['Rudder',tr('Rudder','Ror')],['Twin IPS','2 × Volvo Penta IPS']],values.dockDrive)
@@ -212,7 +212,7 @@ function showLogo(name) {
   const src=name==='Scand'?'logos/scand.png':name==='Nord West'?'logos/nordwest.png':'icon.png'
   logo.hidden=name==='None'
   if(logo.getAttribute('src')!==src) logo.src=src
-  logo.alt=src==='icon.png'?'':name
+  logo.alt=src==='icon.png'?'':name==='Nord West'?'NordWest':name
   logo.className=src==='icon.png'?'':'maker'
 }
 let highScale=false,scaleKey=''
@@ -463,7 +463,7 @@ function sample() {
   const twin=!!live.engines.starboard
   const cost=live.display.fuelUsedLitres*18.9
   live.details={limits:{planingKnots:12,rpm:300,idleRPM:900,dieselPrice:18.9},cost,costPerNM:cost/24.8,
-    socStart:62,socLatest:74.8,peakLPH:twin?36.4:18.5,idleTime:765,planingTime:5652,speedCoverage:100,rpmCoverage:100}
+    currentSoc:74.8,socStart:62,socLatest:74.8,peakLPH:twin?36.4:18.5,idleTime:765,planingTime:5652,speedCoverage:100,rpmCoverage:100}
   for(const m of Object.values(live.engines))
     Object.assign(m,{peakRPM:3330,peakLoadPercent:97,peakLPH:18.5})
   const logo=prefs.boat||'Trip Computer'
@@ -541,7 +541,16 @@ function render() {
   if(!r) return
   const d=r.display, lph=no?'L/t':'L/h', per='L/nm'
   const soc=d.socChangePercentagePoints
-  const battery=soc==null?'':`<div class="metric battery"><span>${tr('SOC change','Endring i SOC')}</span><b style="color:${soc<0?'var(--gold)':'var(--green)'}">${soc>0?'+':''}${fmt(soc)} pp</b></div>`
+  const level=summary?r.details?.socLatest:r.details?.currentSoc
+  const fill=Number.isFinite(level)?Math.min(100,Math.max(0,level)):0
+  const battery=`<div class="metric battery overview-soc">
+    <span>${summary?tr('SOC at trip end','SOC ved turslutt'):tr('Battery SOC','Batterinivå')}</span>
+    <span class="soc-reading">
+      <span class="soc-battery" aria-hidden="true"><i style="width:${fill}%"></i></span>
+      <b>${fmt(level,0)}${Number.isFinite(level)?' %':''}</b>
+    </span>
+    ${soc==null?'':`<span class="soc-change">${soc>0?'+':''}${fmt(soc)} pp · ${tr('this trip','på turen')}</span>`}
+  </div>`
   const rate=avg?'averageLitresPerHour':'currentLitresPerHour'
   const economy=avg?'averageLitresPerNM':'currentLitresPerNM'
   const label=avg?tr('Average','Snitt'):tr('Now','Nå')
@@ -629,6 +638,7 @@ $('action').onclick=()=>{
   dialog.showModal()
 }
 dialog.onclose=()=>{if(dialog.returnValue==='ok')send(command);else command=''}
+const dockDisplay={mode:'angle',band:null}
 let dockProfile=null,dockData=null,dockError=false,dockTimer,dockRequest,scenario=1
 function leaveDock(){
   if(!docking)return
@@ -746,12 +756,12 @@ function tripTables(r) {
 
 function dockDemo(){
 const data=[
-[2.4,-16,72,1050,[14.1,14.14,14.08,13.96,13.94,13.9,13.82,13.92,13.86,13.87,13.8],[9.2,8.6,8.5,8.3,7.5,7.1,6.9,6,5.4,5.2,4.8]],
+[6.4,-16,72,1050,[14.1,14.14,14.08,13.96,13.94,13.9,13.82,13.92,13.86,13.87,13.8],[9.2,8.6,8.5,8.3,7.5,7.1,6.9,6,5.4,5.2,4.8]],
 [0.8,12,58,780,[13.97,13.94,13.89,13.91,13.8,13.73,13.52,13.27,13.38,13.58,13.62],[5.7,5.3,5.2,4.5,4.2,3.5,3.4,3.2,3.1,2.9,2.8]],
 [0,0,-6,0,[13.58,13.62,13.59,13.55,13.62,13.56,13.57,12.97,12.86,12.81,12.78],[3.2,3,2.8,2.7,2.6,2.7,2.6,2.5,2.5,2.5,2.5]]]
 
   const [speed,angle,current,,v,d]=data[scenario]
-  return {speed,angle,current,volt:v.at(-1),depth:d.at(-1),rows:v.map((x,i)=>[9*i-90,x,d[i]])}
+  return {speed,angle,current,load:[46,17,0][scenario],volt:v.at(-1),depth:d.at(-1),rows:v.map((x,i)=>[9*i-90,x,d[i]])}
 }
 function drawDock(){
   const host=$('fdock'),q=s=>host.querySelector(s),out=k=>q('[data-out="'+k+'"]')
@@ -766,6 +776,15 @@ function drawDock(){
   if(demo&&profile.logo==='Trip Computer') profile.logo='Scand'
   const selection=dockSelection(profile,prefs)
   $('dockInstrument').innerHTML=dockInstrumentSvg(d,selection,document.documentElement.classList.contains('day'),tr,fmt)
+  dockMode(dockDisplay,d.speed)
+  const button=$('dockArc')
+  const arc=dockArc(d,selection,dockDisplay.mode,tr,fmt)
+  button.innerHTML=arc.svg
+  button.setAttribute('aria-label',arc.label+'. '+tr('Switch steering or engine load','Bytt mellom styrevinkel og motorbelastning'))
+  button.onclick=()=>{
+    dockDisplay.mode=dockDisplay.mode==='angle'?'load':'angle'
+    drawDock()
+  }
   host.querySelectorAll('.fd-label').forEach((el,i)=>el.textContent=(no?
     ['DC-strøm','Startbatteri','Dybde under giver']:
     ['DC current','Start battery','Depth below transducer'])[i])
