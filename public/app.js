@@ -84,7 +84,9 @@ function configure(values) {
     $(id).disabled=!!profile.sync
     if(profile.sync) $(id).value=''
   }
-  $('prefTitle').textContent=tr('Boat and engines','Båt og motorer')
+  $('prefTitle').textContent=tr('Settings','Innstillinger')
+  $('boatTitle').textContent=tr('Boat and engines','Båt og motorer')
+  $('boatFields').hidden=!!profile.sync
   $('logoLabel').textContent=tr('Logo','Logo')
   $('hullLabel').textContent=tr('Hull type','Båttype')
   $('countLabel').textContent=tr('Number of engines','Antall motorer')
@@ -438,6 +440,9 @@ function render() {
   $('health').ariaLabel='Status'
   $('health').innerHTML=icon('M1 12h5l4-9 4 18 4-9h5')
   $('health').onclick=()=>$('statusBox').showModal()
+  $('buddy').setAttribute('aria-pressed',radarPage)
+  $('radarPage').hidden=!radarPage
+  if(radarPage)drawRadar()
   $('energy').hidden=!electricPage
   if(electricPage)drawElectric()
   $('details').textContent=tr('Trip data','Turdata')
@@ -446,8 +451,8 @@ function render() {
   $('graphs').setAttribute('aria-pressed',graphs)
   $('dock').setAttribute('aria-pressed',docking)
   $('fdock').hidden=!docking
-  document.querySelector('footer').hidden=docking||electricPage
-  $('live').setAttribute('aria-pressed',!electricPage&&!docking&&!summary&&!graphs&&!details)
+  document.querySelector('footer').hidden=radarPage||docking||electricPage
+  $('live').setAttribute('aria-pressed',!radarPage&&!electricPage&&!docking&&!summary&&!graphs&&!details)
   $('summary').setAttribute('aria-pressed',electricPage)
   $('lang').textContent=no?'EN':'NO'
   document.documentElement.lang=no?'nb':'en'
@@ -472,7 +477,7 @@ function render() {
   $('health').className=offline||warn||issue||docking&&dockError||sync?.pending?'alert':r?.active?'active':''
   $('distribution').hidden=!graphs||!r
   $('report').hidden=!details||!r
-  $('panel').hidden=electricPage||docking||graphs||details||!r
+  $('panel').hidden=radarPage||electricPage||docking||graphs||details||!r
   if(docking) {
     $('warning').hidden=true
     $('state').textContent=dockError?tr('Disconnected','Frakoblet'):demo?tr('Simulated','Simulert'):'Dock'
@@ -570,6 +575,7 @@ async function send(action) {
 }
 $('details').onclick=()=>{leaveDock();graphs=false;details=true;if(!data?.last)summary=false;render()}
 $('switchTrip').onclick=()=>{summary=!summary;cursor=null;render()}
+$('buddy').onclick=()=>{leaveDock();details=graphs=summary=false;radarPage=true;render()}
 $('summary').onclick=()=>{leaveDock();details=graphs=summary=false;electricPage=true;render()}
 $('live').onclick=()=>{leaveDock();details=false;graphs=false;summary=false;render()}
 $('graphs').onclick=()=>{leaveDock();details=false;cursor=null;graphs=true;if(!data?.last)summary=false;render()}
@@ -593,7 +599,7 @@ dialog.onclose=()=>{if(dialog.returnValue==='ok')send(command);else command=''}
 const dockDisplay={mode:'angle',band:null}
 let dockProfile=null,dockData=null,dockError=false,dockTimer,dockRequest,scenario=1
 function leaveDock(){
-  electricPage=false
+  radarPage=electricPage=false
   if(!docking)return
   docking=false
   clearTimeout(dockTimer)
@@ -622,7 +628,7 @@ async function pollDock(){
   dockTimer=setTimeout(pollDock,500)
 }
 $('dock').onclick=()=>{
-  electricPage=false
+  radarPage=electricPage=false
   if(docking)return
   docking=true
   summary=graphs=details=dockError=false
@@ -631,6 +637,7 @@ $('dock').onclick=()=>{
 }
 document.documentElement.classList.toggle('day',localStorage.tcDay==='true')
 installNavigation()
+if(location.hash==='#buddy')radarPage=true
 if(demo) data=sample()
 render()
 load()

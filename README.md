@@ -2,9 +2,19 @@
 
 # Signal K Trip Computer
 
-**0.6.3** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.6.4** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
+
+## Display settings and Buddy Radar
+
+Under Settings choose Auto (one gauge up to 560 CSS pixels), one gauge for split screen or phone, or two for tablet. Gauge fields configure the bottom arc, the two side arcs in single mode and the fuel arc. Auto on the bottom arc retains the 5 kn rudder/load switch. Choose RPM or load for a fixed reading. Preferences apply per browser.
+
+Plugin Config keeps the existing option keys. Selecting Loggbok hides manual vessel details. The legacy speed bands remain available to stored configurations.
+
+Configure [signalk-p2p-plugin](https://www.npmjs.com/package/signalk-p2p-plugin) separately to receive navigation.position, navigation.speedOverGround and navigation.courseOverGroundTrue. Under Buddy Radar add up to 16 remote vessel IDs (the part after vessels.), optional names and icons. Use the remote Signal K vessel ID, separate from the Loggbok boat ID. No coordinates are included in the radar dashboard response.
+
+Open Buddy and tap a vessel card to highlight its bearing. North is up. Arrows indicate course over ground above 0.5 kn. The outer ring shows range in metres. Between reports, the marker, range and bearing are estimated for up to 30 seconds at constant speed and course over ground. Both motion timestamps must be within five seconds of the fix. A hollow dot marks the reported position. An ≈ marks estimated range. The prediction freezes after 30 seconds and the marker disappears after 60 seconds. Trend compares reported samples over up to 60 seconds, requiring three samples spanning at least 10 seconds. Changes smaller than 8 m are considered stable. Trend is hidden after 15 seconds without an update. Range requires own GPS within 10 seconds and a buddy position within 60 seconds. These are asynchronous reports and may be delayed. Do not use for collision avoidance.
 
 ## Baltic temperatures
 
@@ -23,7 +33,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.3.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.4.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
@@ -44,7 +54,7 @@ One or two confirmed propulsion engines remain visible without RPM. Missing rati
 
 ## Boat settings
 
-In Plugin Config, select the hull, logo, engine count and gauge scale independently. Existing installations default to Planing, Trip Computer and Dynamic. Change hull and band settings between trips. Display settings apply on the next dashboard refresh after configuration is loaded.
+In Plugin Config, select the hull, logo, engine count and gauge scale independently. Existing installations default to Planing, Trip Computer and Dynamic. Change hull settings between trips. Display settings apply on the next dashboard refresh after configuration is loaded.
 
 - **Planing** keeps the configurable planing estimate. Zero disables both planing rows.
 - Speed bands remain available for internal statistics and are hidden from Trip data.

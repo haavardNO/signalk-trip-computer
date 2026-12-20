@@ -1,0 +1,29 @@
+'use strict'
+module.exports=function configuration(fields){
+  const groups=[
+    ['Boat profile',['profileSource']],
+    ['Propulsion',['engine','secondEngine','rpm','maxRPM','maxLPH','secondMaxRPM','secondMaxLPH']],
+    ['Buddy Radar',['buddies']],
+    ['Instruments',['scale','gaugeKnots','lowKnots','hysteresis','dockDrive','steeringPath']],
+    ['Electrical',['battery','startBattery','dockBattery','invertCurrent','fixedSolar','mobileSolar']],
+    ['Trip detection',['start','seconds','displacement','stop','radius','offMinutes','onMinutes']],
+    ['Trip data',['idleRPM','planingKnots','dieselPrice']],
+    ['Baltic temperatures',['aftCabinPath','cockpitPath','cabinPath','refrigeratorPath','coolBoxPath']],
+    ['Advanced',['parallel','timeout','maxSpeed','history']]
+  ]
+  const properties={}
+  const uiSchema={speedBands:{'ui:widget':'hidden'}}
+  for(const [title,keys] of groups)for(const key of keys){
+    properties[key]={...fields[key],title:title+' · '+fields[key].title.replace(/^Dock · |^Baltic · /,'')}
+  }
+  properties.profileSource.description='Loggbok supplies boat and engine details. Keep the Signal K propulsion IDs and sensor paths here.'
+  properties.buddies.description='Add only vessels shared through signalk-p2p-plugin. Copy the remote vessel ID from Signal K.'
+  properties.scale.description='Enable the server scale on each display to use these limits.'
+  properties.parallel.description='Disable for normal operation when Loggbok listens to navigation.tripComputer.active.'
+  const manual={profileSource:{enum:['Manual']}}
+  for(const key of ['boatName','boatModel','hull','logo','engineCount','engineModel','secondEngineModel'])manual[key]=fields[key]
+  properties.speedBands=fields.speedBands
+  return {schema:{type:'object',properties,dependencies:{profileSource:{oneOf:[
+    {properties:manual},{properties:{profileSource:{enum:['Loggbok']},loggbokBoatId:fields.loggbokBoatId}}
+  ]}}},uiSchema}
+}

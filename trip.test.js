@@ -839,3 +839,91 @@ test('Baltic temperatures use configured Kelvin paths, preserve zero and expire'
   assert.equal(d.refrigerator,null)
   assert.equal(read(191).cabin,null)
 })
+
+test('Buddy Radar filters P2P by context, converts units and expires stale position',()=>{
+ const {Radar,relative}=require('./buddy')
+ assert.throws(()=>new Radar([{id:'mine'}],'mine'))
+ const radar=new Radar([{id:'other',name:'Fredli'}],'mine')
+ let push,t=100
+ radar.subscribe({subscriptionmanager:{subscribe(s,u,e,cb){push=cb}}},[],()=>t)
+ const send=(lon,label='signalk-p2p')=>{
+   radar.input(radar.own,'navigation.position',{latitude:0,longitude:0},t)
+   push({context:'vessels.other',updates:[{source:{label},timestamp:new Date(t*1000).toISOString(),values:[
+    {path:'navigation.position',value:{latitude:0,longitude:lon}},
+    {path:'navigation.speedOverGround',value:1852/3600},
+    {path:'navigation.courseOverGroundTrue',value:Math.PI/2}]}]})
+   return radar.read(t).boats[0]
+ }
+ assert.equal(send(.003,'ais').distance,undefined)
+ assert.equal(send(.003).trend,null)
+ t+=5;send(.002)
+ t+=5;const b=send(.001)
+ assert.equal(b.trend,'closer')
+ assert.equal(Math.round(b.distance),111)
+ assert.equal(b.bearing,90)
+ assert.equal(b.course,90)
+ assert.ok(Math.abs(b.speed-1)<1e-9)
+ t+=61
+ radar.input(radar.own,'navigation.position',{latitude:0,longitude:0},t)
+ assert.equal(radar.read(t).boats[0].distance,undefined)
+ assert.ok(relative({latitude:0,longitude:179.999},{latitude:0,longitude:-179.999}).distance<225)
+})
+
+test('Buddy trend needs fresh remote observations even when own vessel moves',()=>{
+  const radar=new (require('./buddy').Radar)([{id:'vessels.other'}],'own')
+  const pos=(target,t,longitude)=>radar.input(target,'navigation.position',{latitude:0,longitude},t)
+  for(const t of [0,5,10]){
+    pos(radar.own,t,0)
+    pos(radar.targets.get('other'),t,.001+t*.0001)
+    radar.read(t)
+  }
+  assert.equal(radar.read(10).boats[0].trend,'away')
+  pos(radar.own,11,.002)
+  assert.equal(radar.read(11).boats[0].trend,'away')
+  pos(radar.own,26,0)
+  assert.equal(radar.read(26).boats[0].trend,null)
+  assert.equal(radar.read(37).own,false)
+})
+
+test('Manual and Loggbok settings are separated without renaming stored options',()=>{
+  const {schema,uiSchema}=require('./index')({})
+  const [manual,loggbok]=schema.dependencies.profileSource.oneOf
+  assert.ok(manual.properties.engineModel)
+  assert.ok(loggbok.properties.loggbokBoatId)
+  assert.equal(loggbok.properties.engineModel,undefined)
+  assert.equal(uiSchema.speedBands['ui:widget'],'hidden')
+  assert.equal(schema.properties.buddies.maxItems,16)
+})
+
+test('Buddy uses a bounded projection from the last fix, never from a previous estimate',()=>{
+  const r=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const b=r.targets.get('other'),pos={latitude:0,longitude:179.9999}
+  function read(t){
+    r.input(r.own,'navigation.position',pos,t)
+    return r.read(t).boats[0]
+  }
+  r.input(b,'navigation.position',pos,100)
+  r.input(b,'navigation.speedOverGround',5,100)
+  assert.equal(read(103).estimated,false)
+  r.input(b,'navigation.courseOverGroundTrue',Math.PI/2,100)
+  assert.equal(read(100).estimated,false)
+  assert.equal(Math.round(read(108).distance),40)
+  const a=read(114)
+  assert.equal(a.estimated,true)
+  assert.equal(a.fix.distance,0)
+  assert.equal(a.bearing,90)
+  assert.equal(Math.round(a.distance),70)
+  assert.equal(a.trend,null)
+  assert.equal(Math.round(read(144).distance),150)
+  assert.equal(read(144).held,true)
+  assert.equal(read(161).distance,undefined)
+  r.input(b,'navigation.position',pos,165)
+  assert.equal(read(166).distance,0)
+  r.input(b,'navigation.speedOverGround',0,165)
+  r.input(b,'navigation.courseOverGroundTrue',0,165)
+  assert.equal(read(167).estimated,false)
+  r.input(b,'navigation.speedOverGround',2,165)
+  assert.equal(Math.round(read(170).distance),10)
+  r.input(b,'navigation.position',pos,170)
+  assert.equal(read(170).distance,0)
+})

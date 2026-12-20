@@ -8,18 +8,20 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=6">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=603">
-<script src="marine.js?v=603" defer></script>
-<script src="app.js?v=603" defer></script>
+<link rel="stylesheet" href="marine.css?v=604">
+<script src="marine.js?v=604" defer></script>
+<script src="radar.js" defer></script>
+<script src="app.js?v=604" defer></script>
 </head>
 <body>
 <header id="toolbar">
 <div class="brand"><img id="logo" src="icon.png" alt=""><span>Trip Computer</span></div>
-<nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button></nav>
+<nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button><button id="buddy">Buddy</button></nav>
 <div class="tools"><button id="settings" aria-haspopup="dialog"></button><button id="theme"></button><button id="full"></button><button id="health"></button></div>
 </header>
 <button id="menuHandle" aria-controls="toolbar" type="button"></button>
 <main>
+<section id="radarPage" hidden></section>
 <section id="energy" hidden></section>
 <section id="fdock" hidden><div class="fd-dock">
 <div class="fd-instruments"><div class="fd-dial"><div id="dockInstrument"></div><button type="button" id="dockArc"></button></div></div>
@@ -38,7 +40,7 @@
 </div>
 <div class="fd-set" hidden role="group" aria-label="Simulert manøver"><button>Inn mot kai</button><button>Finmanøver</button><button>Fortøyd</button></div></section>
 <section id="distribution" hidden>
-<div class="chartbar"><h2 id="charttitle"></h2><nav><button id="timeline"></button><button id="histogram"></button></nav><button id="period"></button><button id="units"></button></div>
+<div class="chartbar"><h2 id="charttitle"></h2><nav><button id="timeline"></button><button id="histogram"></button><button id="buddy">Buddy</button></nav><button id="period"></button><button id="units"></button></div>
 <div id="charts"></div><p id="explanation"></p>
 </section>
 <section id="report" hidden>
@@ -64,8 +66,8 @@
 <div class="prefhead"><h2 id="prefTitle"></h2><button type="button" id="lang"></button></div>
 <div id="marineSettings"></div>
 <label><span id="layoutLabel"></span><select id="layout"></select></label>
-<label><span id="logoLabel"></span><select id="boat"></select></label>
-<label><span id="dockDriveLabel"></span><select id="dockDrive"></select></label>
+<label><span id="dockDriveLabel"></span><select id="dockDrive"></select></label><details id="boatFields"><summary id="boatTitle"></summary><label><span id="logoLabel"></span><select id="boat"></select></label>
+
 <label><span id="hullLabel"></span><select id="hull"></select></label>
 <label><span id="countLabel"></span><select id="count"></select></label>
 <label><span id="modelLabel"></span><select id="model"></select></label>
@@ -77,7 +79,7 @@
 <label><span id="makeLabel"></span><input id="boatModel" maxlength="80"></label>
 </div>
 </div>
-<p id="logStatus" hidden></p>
+</details><p id="logStatus" hidden></p>
 <section id="mappingBox" hidden><p id="mappingText"></p><button type="button" id="confirmMapping"></button></section>
 <p id="prefError" role="alert" hidden></p>
 <p id="prefHint"></p>

@@ -7,6 +7,10 @@ const now=()=>Date.now()/1000
 const choice=(title,...values)=>({type:'string',title,enum:values,default:values[0]})
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
 const properties={
+  buddies:{type:'array',title:'Selected P2P vessels',default:[],maxItems:16,items:{type:'object',required:['id'],properties:{
+    id:{type:'string',title:'Signal K vessel ID (e.g. urn:mrn:imo:mmsi:123456789)'},
+    name:{type:'string',title:'Display name'},model:choice('Boat icon','Generic','Scand','NordWest')
+  }}},
   ...require('./telemetry').zoneOptions,
   fixedSolar:{type:'string',title:'Fixed solar · path prefix',default:'electrical.solar.fixed'},
   mobileSolar:{type:'string',title:'Mobile solar · path prefix',default:'electrical.solar.mobile'},
@@ -17,8 +21,8 @@ const properties={
   invertCurrent:{type:'boolean',title:'Dock · reverse battery current sign',default:false},
   profileSource:choice('Boat profile source','Manual','Loggbok'),
   loggbokBoatId:{type:'string',title:'Expected Loggbok boat ID (optional)',default:'',maxLength:100},
-  boatName:{type:'string',title:'Boat name for Loggbok (optional)',default:'',maxLength:80},
-  boatModel:{type:'string',title:'Boat make and model for Loggbok (optional)',default:'',maxLength:80},
+  boatName:{type:'string',title:'Boat name (optional)',default:'',maxLength:80},
+  boatModel:{type:'string',title:'Boat make and model (optional)',default:'',maxLength:80},
   engineModel:choice('Engine model',...models),
   secondEngineModel:choice('Second engine model','Same as first',...models),
   hull:choice('Hull type','Planing','Semi-displacement','Displacement'),
@@ -46,11 +50,11 @@ function sharedProfile(c) {
   }
 }
 module.exports=app=>{
-  let telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
+  let radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
     description:'Beta · Automatic trip detection using GPS and engine data',
-    schema:{type:'object',properties}
+    ...require('./configuration')(properties)
   }
   function save(t) {
     const json=JSON.stringify(computer.save())
@@ -88,6 +92,10 @@ module.exports=app=>{
     opt.twin=opt.engineCount===2
     for(const [k,p] of Object.entries(properties)) {
       if(p.type==='integer') continue
+      if(p.type==='array'){
+        if(!Array.isArray(opt[k])||opt[k].length>p.maxItems)throw Error('Invalid buddy list')
+        continue
+      }
       if(typeof opt[k]!==p.type || (p.maxLength && opt[k].length>p.maxLength) || (p.enum && !p.enum.includes(opt[k])) || (p.type==='number' && (!Number.isFinite(opt[k]) ||
         opt[k]<p.minimum || opt[k]>p.maximum)) || (p.pattern && !new RegExp(p.pattern).test(opt[k])))
         throw Error('Invalid setting: '+k)
@@ -118,8 +126,10 @@ module.exports=app=>{
       paths.set(second+'load','legacyLoad2')
     }
     if(opt.battery) paths.set('electrical.batteries.'+opt.battery+'.capacity.stateOfCharge','soc')
+    radar=new (require('./buddy').Radar)(opt.buddies,app.selfId||app.selfContext)
     telemetry=new (require('./telemetry'))(opt)
     dock=new (require('./dock'))({...opt,dockBattery:opt.dockBattery||opt.battery||'fomleMonitor'})
+    paths.set('navigation.courseOverGroundTrue',null)
     const dir=app.getDataDirPath()
     fs.mkdirSync(dir,{recursive:true})
     const mode=opt.twin?'.'+opt.engine+'.'+opt.secondEngine:''
@@ -138,6 +148,7 @@ module.exports=app=>{
           if(!Number.isFinite(stamp)||stamp<t-opt.timeout||stamp>t+5) continue
           const data={}
           for(const {path,value} of u.values||[]) {
+            radar.input(radar.own,path,value,stamp)
             telemetry.input(path,value,stamp)
             dock.input(path,value,stamp,t)
             const key=paths.get(path)
@@ -159,7 +170,8 @@ module.exports=app=>{
       if(opt.profileSource==='Loggbok') {
         sync=require('./loggbok').syncProfile(app,computer,opt,()=>{save(now());publish(now())})
       }
-      timer=setInterval(()=>{const t=now();telemetry.read(t,computer,dock.read(t));update()},1000)
+      radar.subscribe(app,unsubs,now)
+      timer=setInterval(()=>{const t=now();if(radar.targets.size)radar.read(t);telemetry.read(t,computer,dock.read(t));update()},1000)
       app.setPluginStatus('Publishing to '+prefix)
     } catch(e) { plugin.stop(); throw e }
   }
@@ -232,6 +244,7 @@ module.exports=app=>{
           canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },
+        radar:radar.read(t),
         telemetry:telemetry.read(t,computer,dock.read(t)),
         parallel:prefix==='navigation.tripComputerTest',
         live:formatted(computer.dashboard(t)),last:last?formatted(last):null
