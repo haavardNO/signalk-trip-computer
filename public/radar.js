@@ -1,14 +1,14 @@
 'use strict'
 let radarPage=false,chosenBuddy=''
 let lastMarkers=new Map()
-const demoRadar={own:true,course:28,boats:[
- {id:'1',model:'NordWest',name:'Fredli',distance:368,speed:10.7,course:56,bearing:42,trend:'closer',age:3},
- {id:'2',model:'Scand',name:'Havbris',distance:215,speed:6.8,course:322,bearing:249,trend:'away',age:6}]}
+const demoRadar={own:true,speed:10.4,course:28,boats:[
+ {id:'1',model:'NordWest',name:'Fredli',distance:368,speed:10.5,course:39,bearing:42,speedDiff:.1,courseDiff:11,rate:12,span:60,trend:'away',age:3},
+ {id:'2',model:'Scand',name:'Havbris',distance:215,speed:6.8,course:322,bearing:249,speedDiff:-3.6,courseDiff:-66,rate:-41,span:60,trend:'closer',age:6}]}
 function drawRadar(){
  const host=$('radarPage')
  const radar=demo?demoRadar:data?.radar
  const boats=radar?.boats||[]
- const selected=boats.find(b=>b.id===chosenBuddy)||boats[0]
+ const selected=boats.find(b=>b.id===chosenBuddy)||boats.find(b=>Number.isFinite(b.distance))||boats[0]
  const colors=['var(--blue)','var(--gold)','var(--green)','var(--violet)']
  const color=i=>colors[i%4]
  const scale=Math.max(100,Math.ceil(Math.max(0,...boats.map(b=>Math.max(b.distance||0,b.fix?.distance||0)))/100)*100)
@@ -39,7 +39,7 @@ function drawRadar(){
    markers+=vessel(x,y,b.course,b.model,color(i))+text(x+16,y-11,i+1,color(i))+'</g>'
  })
  lastMarkers=nextMarkers
- const message=!radar?tr('Waiting for Signal K','Venter på Signal K'):!boats.length?tr('Add a vessel ID under Plugin Config → Buddy Radar.','Legg inn båtens Signal K-ID under Plugin Config → Buddy Radar.'):!radar.own?tr('Own GPS missing','Mangler egen GPS-posisjon'):''
+ const message=!radar?tr('Waiting for Signal K','Venter på Signal K'):!boats.length?tr('Choose a boat or enter its MMSI under Plugin Config → Buddy Radar.','Velg båt eller skriv inn MMSI under Plugin Config → Buddy Radar.'):!radar.own?tr('Own GPS missing','Mangler egen GPS-posisjon'):''
  const title=tr('North up · course over ground','Nord opp · kurs over grunn')
  host.innerHTML=`<div class="scope"><h2>Buddy Radar ${demo||data?.preview?'· DEMO':''}</h2><svg viewBox="0 0 340 340">${grid}${markers}${radar?.own?vessel(170,170,radar.course,data?.profile?.logo,'var(--ink)'):''}</svg><small>${title}</small></div><div class="contacts"></div>`
  const list=host.lastElementChild
@@ -48,12 +48,37 @@ function drawRadar(){
    const button=document.createElement('button')
    button.setAttribute('aria-pressed',b===selected)
    button.style.setProperty('--boat',color(i))
-   const trend={closer:tr('Closing','Avstanden minker'),away:tr('Opening','Avstanden øker'),steady:tr('Stable','Stabil avstand')}[b.trend]
+   const trend={closer:tr('↘ Closing','↘ Avstanden minker'),away:tr('↗ Opening','↗ Avstanden øker'),steady:tr('≈ Stable range','≈ Stabil avstand')}[b.trend]
    const age=b.age==null?tr('Waiting for P2P','Venter på P2P'):b.age+' s'
    const status=b.held?tr('Frozen','Fryst'):b.estimated?tr('Estimated','Beregnet'):tr('Reported','Målt')
    const valid=Number.isFinite(b.distance)
-   button.innerHTML=`<span></span><strong>${valid?(b.estimated?'≈ ':'')+fmt(b.distance,0)+' m':'—'}</strong><div>${valid?fmt(b.speed)+' kn · '+tr('Bearing','Peiling')+' '+(b.bearing==null?'—':fmt(b.bearing%360,0)+'°'):tr('No fresh fix','Ingen fersk posisjon')}</div><div>${valid?status+(trend?' · '+trend:''):tr('Waiting','Venter')} · ${age}</div>`
-   button.firstChild.textContent=(i+1)+' · '+b.name+(b.model&&b.model!=='Generic'?' · '+b.model:'')
+   const deg=v=>Number.isFinite(v)?Math.round(v)%360+'°':'—'
+   const signed=(v,d,unit)=>Number.isFinite(v)?(v>=.5*10**-d?'+':v<=-.5*10**-d?'−':'')+fmt(Math.abs(v),d)+unit:'—'
+   const name=(i+1)+' · '+b.name+(b.model&&b.model!=='Generic'?' · '+b.model:'')
+   button.className='buddyCard'
+   button.innerHTML='<span></span><strong>'+(valid?(b.estimated?'≈ ':'')+fmt(b.distance,0)+' m':'—')+'</strong>'
+   button.firstChild.textContent=name
+   if(valid){
+     const rate=Number.isFinite(b.rate)&&b.trend!=='steady'?fmt(Math.abs(b.rate),0)+' m/min':''
+     const sameSpeed=b.speedDiff!=null&&Math.abs(b.speedDiff)<=.200001
+     const sameCourse=b.courseDiff!=null&&Math.abs(b.courseDiff)<=5.000001
+     const tone=b.trend==='away'?'opening':b.trend==='closer'?'closing':''
+     const row=(label,speed,course)=>`<small>${label}</small><b>${speed}</b><b>${course}</b>`
+     button.insertAdjacentHTML('beforeend',`<div class="rangeLine ${tone}">${trend||tr('Measuring range change…','Måler avstandsendring …')} <b>${rate}</b></div>`)
+     if(b===selected){
+       button.insertAdjacentHTML('beforeend',`<div class="compare${sameSpeed?' sameSpeed':''}${sameCourse?' sameCourse':''}">
+         <small>${tr('Over ground','Over grunn')}</small><small>SOG</small><small>COG</small>
+         ${row(tr('You','Du'),fmt(radar.speed)+' kn',deg(radar.course))}
+         ${row('Buddy',fmt(b.speed)+' kn',deg(b.course))}
+         ${row(tr('Buddy − you','Buddy − deg'),signed(b.speedDiff,1,' kn'),signed(b.courseDiff,0,'°'))}
+       </div>${sameSpeed||sameCourse?'<small class="inStep">'+[sameSpeed&&tr('Similar speed','Lik fart'),sameCourse&&tr('Similar course','Lik kurs')].filter(Boolean).join(' · ')+'</small>':''}`)
+     }else button.insertAdjacentHTML('beforeend','<small>'+fmt(b.speed)+' kn · '+deg(b.course)+'</small>')
+   }
+   const foot=document.createElement('div')
+   foot.className='fixAge'
+   foot.textContent=valid?tr('Bearing ','Peiling ')+deg(b.bearing)+' · '+status+' · '+age:
+     !radar.own?tr('Own GPS missing','Mangler egen GPS-posisjon'):b.age==null?age:tr('No fresh fix','Ingen fersk posisjon')+' · '+age
+   button.append(foot)
    button.onclick=()=>{chosenBuddy=b.id;drawRadar()}
    list.append(button)
  })

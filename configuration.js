@@ -17,7 +17,7 @@ module.exports=function configuration(fields){
     properties[key]={...fields[key],title:title+' · '+fields[key].title.replace(/^Dock · |^Baltic · /,'')}
   }
   properties.profileSource.description='Loggbok supplies boat and engine details. Keep the Signal K propulsion IDs and sensor paths here.'
-  properties.buddies.description='Add only vessels shared through signalk-p2p-plugin. Copy the remote vessel ID from Signal K.'
+  properties.buddies.description='Choose a P2P boat seen in the last minute or enter its MMSI. Reopen configuration to refresh. Display name is optional.'
   properties.scale.description='Enable the server scale on each display to use these limits.'
   properties.parallel.description='Disable for normal operation when Loggbok listens to navigation.tripComputer.active.'
   const manual={profileSource:{enum:['Manual']}}

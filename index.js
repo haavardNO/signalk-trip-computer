@@ -8,7 +8,7 @@ const choice=(title,...values)=>({type:'string',title,enum:values,default:values
 const models=['Unspecified','Yanmar 6LPA-STP2','Volvo Penta D4','Volvo Penta D6']
 const properties={
   buddies:{type:'array',title:'Selected P2P vessels',default:[],maxItems:16,items:{type:'object',required:['id'],properties:{
-    id:{type:'string',title:'Signal K vessel ID (e.g. urn:mrn:imo:mmsi:123456789)'},
+    id:{type:'string',title:'MMSI (9 digits) or Signal K vessel ID',pattern:'^(vessels[.])?([0-9]{9}|(?![0-9]+$)[a-zA-Z0-9_:-]{1,128})$'},
     name:{type:'string',title:'Display name'},model:choice('Boat icon','Generic','Scand','NordWest')
   }}},
   ...require('./telemetry').zoneOptions,
@@ -54,7 +54,12 @@ module.exports=app=>{
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
     description:'Beta · Automatic trip detection using GPS and engine data',
-    ...require('./configuration')(properties)
+    uiSchema:require('./configuration')(properties).uiSchema,
+    get schema(){
+      const {schema}=require('./configuration')(properties)
+      schema.properties.buddies.items=require('./buddy').buddySchema(app,properties.buddies.items)
+      return schema
+    }
   }
   function save(t) {
     const json=JSON.stringify(computer.save())

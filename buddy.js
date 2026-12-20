@@ -16,27 +16,69 @@ function project(pos,speed,course,seconds){
   const x=Math.atan2(Math.sin(az)*Math.sin(d)*Math.cos(lat),Math.cos(d)-Math.sin(lat)*Math.sin(y))
   return {latitude:y/rad,longitude:(pos.longitude+x/rad+540)%360-180}
 }
+function vesselId(raw){
+  const id=String(raw??'').trim().replace(/^vessels\./,'')
+  return /^\d{9}$/.test(id)?'urn:mrn:imo:mmsi:'+id:id
+}
+const p2p=u=>u?.source?.label==='signalk-p2p'||u?.source?.type==='p2p'||/^signalk-p2p(?:[.:]|$)/.test(u?.$source||'')
+function discover(app,t){
+  const found=new Map()
+  const self=vesselId(app.selfId||app.selfContext||app.getPath?.('self'))
+  for(const [id,v] of Object.entries(app.getPath?.('vessels')||{})){
+    if(id==='self'||vesselId(id)===self||!/^[-a-zA-Z0-9_:]{1,128}$/.test(id))continue
+    const pos=v?.navigation?.position
+    if(!pos)continue
+    const sources=[pos,...Object.entries(pos.values||{}).map(([key,x])=>({...x,$source:key}))]
+    if(!sources.some(x=>{
+      const age=t-Date.parse(x.timestamp)/1000
+      return p2p(x)&&valid(x.value)&&age>=-3&&age<=60
+    }))continue
+    const name=v.name?.value??v.name
+    found.set(id,typeof name==='string'?name.trim().slice(0,64):'')
+  }
+  return found
+}
+function buddySchema(app,items){
+  const choices=discover(app,Date.now()/1000)
+  const options=app.readPluginOptions?.()?.configuration?.buddies||[]
+  const ids=[...choices.keys()]
+  for(const b of options)if(b.detected&&b.detected!=='manual'&&!ids.includes(b.detected))ids.push(b.detected)
+  const {id,...common}=items.properties
+  const detected={type:'string',title:'Available P2P boats',default:'manual',enum:['manual',...ids],
+    enumNames:['Enter MMSI or Signal K ID',...ids.map(k=>(choices.has(k)?choices.get(k)||'P2P':'Offline')+' · '+k.replace(/^urn:mrn:imo:mmsi:/,''))]}
+  const oneOf=[{properties:{detected:{enum:['manual']},id},required:['id']}]
+  if(ids.length)oneOf.push({properties:{detected:{enum:ids}}})
+  return {type:'object',properties:{detected,...common},dependencies:{detected:{oneOf}}}
+}
 class Radar{
   constructor(list,self){
     this.own={}
+    this.track=[]
     this.targets=new Map()
-    for(const {id,name,model} of list){
-      const key=String(id||'').trim().replace(/^vessels\./,'')
-      if(!/^[a-zA-Z0-9_:-]{1,128}$/.test(key)||key==='self'||key===String(self).replace(/^vessels\./,'')||this.targets.has(key))throw Error('Buddy Radar: enter a unique remote vessel ID')
-      this.targets.set(key,{id:key,name:String(name||key).slice(0,64),model,history:[]})
+    for(const {id,detected,name,model} of list){
+      const key=vesselId(detected&&detected!=='manual'?detected:id)
+      if(!/^[a-zA-Z0-9_:-]{1,128}$/.test(key)||key==='self'||key===vesselId(self)||(/^\d+$/.test(key))||this.targets.has(key))throw Error('Buddy Radar: enter a unique remote vessel ID')
+      this.targets.set(key,{id:key,name:String(name||'').trim().slice(0,64),model,history:[]})
     }
   }
   subscribe(app,unsubs,now){
     for(const [key,target] of this.targets){
       const context='vessels.'+key
-      app.subscriptionmanager.subscribe({context,sourcePolicy:'all',subscribe:['position','speedOverGround','courseOverGroundTrue'].map(k=>({path:'navigation.'+k,policy:'instant'}))},
+      if(!target.name){
+        const name=app.getPath?.('vessels.'+key+'.name')
+        target.name=typeof name==='string'?name:''
+      }
+      app.subscriptionmanager.subscribe({context,sourcePolicy:'all',subscribe:['navigation.position','navigation.speedOverGround','navigation.courseOverGroundTrue','name'].map(path=>({path,policy:'instant'}))},
         unsubs,e=>app.setPluginError(String(e)),delta=>{
           if(delta.context!==context)return
           for(const u of delta.updates||[]){
-            if(u.source?.label!=='signalk-p2p'&&u.source?.type!=='p2p'&&!/^signalk-p2p(?:[.:]|$)/.test(u.$source||''))continue
+            if(!p2p(u))continue
             const at=Date.parse(u.timestamp)/1000
             if(!Number.isFinite(at)||at>now()+3||at<now()-60)continue
-            for(const {path,value} of u.values||[])this.input(target,path,value,at)
+            for(const {path,value} of u.values||[]){
+              if(path==='name'&&typeof value==='string')target.receivedName=value.slice(0,64)
+              else this.input(target,path,value,at)
+            }
           }
         })
     }
@@ -46,13 +88,31 @@ class Radar{
     if(!field||at<target[field]?.at)return
     const value=field==='pos'?(valid(v)?v:null):Number.isFinite(v)&&v>=0?(field==='speed'?v*3600/1852:v/rad%360):null
     target[field]={value,at}
+    if(target===this.own&&field==='pos'){
+      if(!value){this.track=[];return}
+      if(this.track.at(-1)?.at===at)this.track.pop()
+      this.track.push({value,at})
+      while(this.track.length>400||this.track[0].at<at-70)this.track.shift()
+    }
+  }
+  ownAt(at){
+    const i=this.track.findIndex(p=>p.at>=at)
+    const a=i<0?this.track.at(-1):this.track[i-1],b=this.track[i]
+    if(a&&b&&b.at-a.at<=10){
+      const f=(at-a.at)/(b.at-a.at)
+      return {latitude:a.value.latitude+f*(b.value.latitude-a.value.latitude),
+        longitude:(a.value.longitude+f*((b.value.longitude-a.value.longitude+540)%360-180)+540)%360-180}
+    }
+    return [a,b].find(p=>p&&Math.abs(at-p.at)<=1)?.value
   }
   read(t){
     const fresh=(m,ttl)=>m&&t-m.at<=ttl?m.value:null
     const own=fresh(this.own.pos,10)
+    const ownSpeed=fresh(this.own.speed,10)
+    const ownCourse=ownSpeed>.5?fresh(this.own.course,10):null
     const boats=Array.from(this.targets.values(),b=>{
       const age=b.pos?Math.max(0,Math.round(t-b.pos.at)):null
-      const info={id:b.id,name:b.name,model:b.model,age}
+      const info={id:b.id,name:b.name||b.receivedName||b.id.replace(/^urn:mrn:imo:mmsi:/,''),model:b.model,age}
       const pos=fresh(b.pos,60)
       if(!own||!pos){b.history=[];return info}
       const fix=relative(own,pos)
@@ -63,13 +123,18 @@ class Radar{
       const predicted=estimate?relative(own,project(pos,speed,course,Math.min(30,elapsed))):fix
       const h=b.history
       while(h.length&&h[0].at<b.pos.at-60)h.shift()
-      if(!h.length||b.pos.at-h.at(-1).at>=2)h.push({at:b.pos.at,distance:fix.distance})
-      const change=h.at(-1).distance-h[0].distance
-      const trend=age>15||h.length<3||h.at(-1).at-h[0].at<10?null:Math.abs(change)<8?'steady':change<0?'closer':'away'
-      return {...info,...predicted,speed,course,trend,estimated:estimate,held:elapsed>30,
+      const paired=this.ownAt(b.pos.at)
+      if(paired&&(!h.length||b.pos.at-h.at(-1).at>=2))h.push({at:b.pos.at,distance:relative(paired,pos).distance})
+      const span=h.length?h.at(-1).at-h[0].at:0
+      const change=span?h.at(-1).distance-h[0].distance:0
+      const rate=span>=10&&t-h.at(-1).at<=30?change*60/span:null
+      const trend=rate==null?null:Math.abs(change)<8?'steady':change<0?'closer':'away'
+      const speedDiff=elapsed<=30&&speed!=null&&ownSpeed!=null?speed-ownSpeed:null
+      const courseDiff=elapsed<=30&&course!=null&&ownCourse!=null?(course-ownCourse+540)%360-180:null
+      return {...info,...predicted,speed,course,trend,rate,span,speedDiff,courseDiff,estimated:estimate,held:elapsed>30,
         fix:estimate?fix:undefined}
     })
-    return {own:!!own,course:fresh(this.own.speed,10)>.5?fresh(this.own.course,10):null,boats}
+    return {own:!!own,speed:ownSpeed,course:ownCourse,boats}
   }
 }
-module.exports={Radar,relative}
+module.exports={Radar,relative,discover,buddySchema}

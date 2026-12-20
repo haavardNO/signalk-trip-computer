@@ -881,8 +881,10 @@ test('Buddy trend needs fresh remote observations even when own vessel moves',()
   pos(radar.own,11,.002)
   assert.equal(radar.read(11).boats[0].trend,'away')
   pos(radar.own,26,0)
-  assert.equal(radar.read(26).boats[0].trend,null)
-  assert.equal(radar.read(37).own,false)
+  assert.equal(radar.read(26).boats[0].trend,'away')
+  pos(radar.own,41,0)
+  assert.equal(radar.read(41).boats[0].trend,null)
+  assert.equal(radar.read(52).own,false)
 })
 
 test('Manual and Loggbok settings are separated without renaming stored options',()=>{
@@ -926,4 +928,57 @@ test('Buddy uses a bounded projection from the last fix, never from a previous e
   assert.equal(Math.round(read(170).distance),10)
   r.input(b,'navigation.position',pos,170)
   assert.equal(read(170).distance,0)
+})
+
+test('Buddy discovery lists only recent remote P2P positions and keeps saved offline choices',()=>{
+  const now=Date.now()
+  const make=(name,source='signalk-p2p.XX',age=0)=>({name,navigation:{position:{
+    value:point(0),$source:source,timestamp:new Date(now-age*1000).toISOString()}}})
+  const id='urn:mrn:imo:mmsi:123456789'
+  const vessels={own:make('Mine'),[id]:make('Companion'),old:make('Old','signalk-p2p.XX',65),ais:make('AIS','n2k')}
+  const plugin=require('./index')({selfContext:'vessels.own',getPath:p=>p==='vessels'?vessels:null,
+    readPluginOptions:()=>({configuration:{buddies:[{detected:'old'}]}})})
+  const list=()=>plugin.schema.properties.buddies.items.properties.detected
+  assert.deepEqual(list().enum,['manual',id,'old'])
+  assert.equal(list().enumNames[1],'Companion · 123456789')
+  vessels.another=make('Next')
+  assert.ok(list().enum.includes('another'))
+})
+
+test('Bare MMSI, detected IDs and full IDs select the same buddy context',()=>{
+  const {Radar}=require('./buddy')
+  const id='urn:mrn:imo:mmsi:123456789'
+  for(const item of [{id:'123456789'},{id:'vessels.'+id},{detected:id,id:'previous'}]){
+    const radar=new Radar([item],'own')
+    radar.subscribe({subscriptionmanager:{subscribe(s){assert.equal(s.context,'vessels.'+id)}}},[],()=>0)
+    assert.ok(radar.targets.has(id))
+  }
+  assert.throws(()=>new Radar([{id:'123456789'},{detected:id}],'own'))
+  assert.throws(()=>new Radar([{id:'123456789'}],id))
+  assert.throws(()=>new Radar([{id:'123'}],'own'))
+})
+
+test('Delayed buddy fixes compare simultaneous positions and unwrap north',()=>{
+  const r=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const b=r.targets.get('other')
+  function report(target,t,m,cog){
+    r.input(target,'navigation.position',point(m),t)
+    r.input(target,'navigation.speedOverGround',2,t)
+    r.input(target,'navigation.courseOverGroundTrue',cog*Math.PI/180,t)
+  }
+  report(r.own,0,0,359)
+  report(b,0,100,1)
+  r.read(0)
+  for(let t=1;t<=30;t++)report(r.own,t,2*t,359)
+  report(b,20,140,1)
+  const a=r.read(30).boats[0]
+  assert.equal(a.trend,'steady')
+  assert.ok(Math.abs(a.courseDiff-2)<1e-8)
+  assert.equal(a.speedDiff,0)
+  report(b,30,180,355)
+  const c=r.read(30).boats[0]
+  assert.equal(c.trend,'away')
+  assert.ok(Math.abs(c.courseDiff+4)<1e-8)
+  assert.equal(Math.round(c.rate),40)
+  assert.equal(r.read(41).boats[0].rate,undefined)
 })

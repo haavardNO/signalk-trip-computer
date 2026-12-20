@@ -2,7 +2,7 @@
 
 # Signal K Trip Computer
 
-**0.6.4** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.6.5** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
 
@@ -12,9 +12,11 @@ Under Settings choose Auto (one gauge up to 560 CSS pixels), one gauge for split
 
 Plugin Config keeps the existing option keys. Selecting Loggbok hides manual vessel details. The legacy speed bands remain available to stored configurations.
 
-Configure [signalk-p2p-plugin](https://www.npmjs.com/package/signalk-p2p-plugin) separately to receive navigation.position, navigation.speedOverGround and navigation.courseOverGroundTrue. Under Buddy Radar add up to 16 remote vessel IDs (the part after vessels.), optional names and icons. Use the remote Signal K vessel ID, separate from the Loggbok boat ID. No coordinates are included in the radar dashboard response.
+Configure [signalk-p2p-plugin](https://www.npmjs.com/package/signalk-p2p-plugin) separately to receive navigation.position, navigation.speedOverGround and navigation.courseOverGroundTrue. In Plugin Config → Buddy Radar, add up to 16 boats. Select a P2P vessel with a position received within 60 seconds or enter a nine-digit MMSI or full Signal K ID manually. Reopen configuration to refresh the list. Saved selections stay available offline. Names and icons are optional. Use the remote Signal K vessel ID, separate from the Loggbok boat ID. No coordinates are included in the radar dashboard response.
 
-Open Buddy and tap a vessel card to highlight its bearing. North is up. Arrows indicate course over ground above 0.5 kn. The outer ring shows range in metres. Between reports, the marker, range and bearing are estimated for up to 30 seconds at constant speed and course over ground. Both motion timestamps must be within five seconds of the fix. A hollow dot marks the reported position. An ≈ marks estimated range. The prediction freezes after 30 seconds and the marker disappears after 60 seconds. Trend compares reported samples over up to 60 seconds, requiring three samples spanning at least 10 seconds. Changes smaller than 8 m are considered stable. Trend is hidden after 15 seconds without an update. Range requires own GPS within 10 seconds and a buddy position within 60 seconds. These are asynchronous reports and may be delayed. Do not use for collision avoidance.
+Open Buddy and tap a vessel card to highlight its bearing. North is up. Arrows indicate course over ground above 0.5 kn. The outer ring shows range in metres. Between reports, the marker, range and bearing are estimated for up to 30 seconds at constant speed and course over ground. Both motion timestamps must be within five seconds of the fix. A hollow dot marks the reported position. An ≈ marks estimated range. The prediction freezes after 30 seconds and the marker disappears after 60 seconds. Trend compares reported samples over up to 60 seconds, requiring at least two samples paired with own GPS at the reported times spanning at least 10 seconds. Changes smaller than 8 m are considered stable. Trend is hidden after 30 seconds without a paired update.
+
+The selected card compares the buddy’s SOG and true COG with yours. Differences are buddy minus own, with the shortest signed angle (positive clockwise). Green indicates speeds within 0.2 kn or courses within 5°. Range trend is independent. Green with a downward arrow means closing and red with an upward arrow means opening. The rate is the average change in metres per minute over the sampled interval. Range requires own GPS within 10 seconds and a buddy position within 60 seconds. These are asynchronous reports and may be delayed. Do not use for collision avoidance.
 
 ## Baltic temperatures
 
@@ -33,7 +35,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.4.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.5.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
