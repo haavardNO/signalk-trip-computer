@@ -188,26 +188,65 @@ function logHealth(p){
  if(s.pending)line(tr('Change pending until trip ends','Endring venter til turen er ferdig')+(s.revision?' · '+s.revision:''),'attention')
 }
 
-function drawBaltic(profile,d){
+function drawTemperatures(profile,d){
   const box=$('baltic')
   box.hidden=!/baltic/i.test(profile?.boatModel||'')
   if(box.hidden)return
   const zones=[
-    ['aftCabin',tr('Aft cabin','Akterlugar'),18,42],
-    ['cockpit','Cockpit',36,52],
-    ['cabin',tr('Cabin','Kabin'),75,48],
-    ['refrigerator',tr('Fridge','Kjøleskap'),55,36],
-    ['coolBox',tr('Cool box','Kjøleboks'),49,63]
+    ['aftCabin',tr('Aft cabin','Akterlugar')],['cockpit','Cockpit'],['cabin',tr('Cabin','Kabin')],
+    ['refrigerator',tr('Fridge','Kjøleskap')],['coolBox',tr('Cool box','Kjøleboks')]
   ]
-  if(!box.firstChild){
-    box.innerHTML='<h3></h3><div class="deck"><img src="baltic.png" alt="Scand Baltic">'+
-      zones.map(([,label,x,y],i)=>`<span style="left:${x}%;top:${y}%">${i+1}</span>`).join('')+
-      '</div><div class="zones">'+zones.map(()=>'<div><span></span><b></b></div>').join('')+'</div>'
-  }
-  box.querySelector('h3').textContent='Scand Baltic · '+tr('Live temperatures','Temperaturer nå')+(demo?' · DEMO':'')
-  box.querySelectorAll('.zones>div').forEach((el,i)=>{
-    const [key,label]=zones[i]
-    el.firstChild.textContent=(i+1)+' · '+label
-    el.lastChild.textContent=Number.isFinite(d?.[key])?fmt(d[key])+' °C':'—'
-  })
+  box.innerHTML='<h3>'+tr('Live temperatures','Temperaturer nå')+(demo?' · DEMO':'')+'</h3><div class="zones">'+
+    zones.map(([key,label])=>'<div><span>'+label+'</span><b>'+(Number.isFinite(d?.[key])?fmt(d[key])+' °C':'—')+'</b></div>').join('')+'</div>'
+}
+
+// Keep chart inspection, vertical scrolling, pinch zoom and modal forms independent.
+function installNavigation(){
+ const toolbar=$('toolbar'),handle=$('menuHandle')
+ const pages=Array.from(toolbar.querySelectorAll('nav button'))
+ const touch=matchMedia('(any-pointer: coarse)').matches
+ let start=null,blockUntil=0
+ function show(open){
+   toolbar.hidden=!open
+   handle.setAttribute('aria-expanded',String(open))
+   handle.innerHTML='<svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path d="'+(open?'M4 8L14 2L24 8':'M4 2L14 8L24 2')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>'
+ }
+ show(localStorage.tcToolbar==null?!touch:localStorage.tcToolbar==='true')
+ handle.onclick=()=>{show(toolbar.hidden);localStorage.tcToolbar=String(!toolbar.hidden)}
+ for(const page of pages)page.addEventListener('click',()=>{
+   if(touch&&localStorage.tcToolbar!=='true')show(false)
+   window.scrollTo(0,0)
+ })
+ document.addEventListener('touchstart',e=>{
+   start=null
+   if(e.touches.length!==1||document.querySelector('dialog[open]')||e.target.closest('dialog,input,select,textarea,.trace,[contenteditable]'))return
+   const p=e.touches[0]
+   start={x:p.clientX,y:p.clientY,top:window.scrollY<=1,time:e.timeStamp}
+ },{passive:true})
+ document.addEventListener('touchmove',e=>{
+   if(!start||e.touches.length!==1){start=null;return}
+   const p=e.touches[0],dx=p.clientX-start.x,dy=p.clientY-start.y
+   if(Math.max(Math.abs(dx),Math.abs(dy))<9)return
+   if(Math.abs(dx)>1.6*Math.abs(dy)||start.top&&toolbar.hidden&&dy>1.6*Math.abs(dx)){
+     if(e.cancelable)e.preventDefault()
+   }else start=null
+ },{passive:false})
+ document.addEventListener('touchcancel',()=>{start=null})
+ document.addEventListener('touchend',e=>{
+   const s=start
+   start=null
+   if(!s||e.touches.length||e.timeStamp-s.time>1000)return
+   const p=e.changedTouches[0],dx=p.clientX-s.x,dy=p.clientY-s.y
+   if(s.top&&dy>50&&dy>1.6*Math.abs(dx))show(true)
+   else if(Math.abs(dx)>55&&Math.abs(dx)>1.6*Math.abs(dy)){
+     const current=pages.findIndex(b=>b.getAttribute('aria-pressed')==='true')
+     if(current<0)return
+     pages[(current+(dx<0?1:-1)+pages.length)%pages.length].click()
+   }else return
+   if(e.cancelable)e.preventDefault()
+   blockUntil=performance.now()+350
+ },{passive:false})
+ document.addEventListener('click',e=>{
+   if(e.isTrusted&&e.detail&&performance.now()<blockUntil){e.preventDefault();e.stopImmediatePropagation()}
+ },true)
 }

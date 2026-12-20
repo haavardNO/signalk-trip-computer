@@ -485,6 +485,7 @@ function sample() {
 function render() {
   const day=document.documentElement.classList.contains('day')
   showLogo(data?.profile?.sync?data.profile.logo:prefs.boat||data?.profile?.logo)
+  $('menuHandle').ariaLabel=tr('Toggle menu','Vis eller skjul meny')
   $('settings').ariaLabel=tr('Settings','Innstillinger')
   $('settings').title=$('settings').ariaLabel
   $('settings').innerHTML=icon('M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0')
@@ -512,7 +513,7 @@ function render() {
   $('full').ariaLabel=tr('Fullscreen','Fullskjerm')
   $('full').hidden=!document.fullscreenEnabled
   const r=summary?data?.last:data?.live
-  const avg=summary||r?.endTime!=null
+  const avg=summary
   $('mode').textContent=demo?'DEMO':data?.parallel?tr('Parallel test','Parallelltest'):''
   $('state').className=r?.active?'':'idle'
   $('state').textContent=offline?tr('Disconnected','Frakoblet'):!data?tr('Connecting…','Kobler til…'):
@@ -687,13 +688,14 @@ $('dock').onclick=()=>{
   if(!demo)pollDock()
 }
 document.documentElement.classList.toggle('day',localStorage.tcDay==='true')
+installNavigation()
 if(demo) data=sample()
 render()
 load()
 if(!demo) setInterval(load,2000)
 
 function tripTables(r) {
-  drawBaltic(data.profile,data.telemetry)
+  drawTemperatures(data.profile,data.telemetry)
   const d=r.display,x=r.details||{},limits=x.limits||{}
   const finished=summary||r.endTime!=null
   $('reportTitle').textContent=finished?tr('Last trip','Siste tur'):names()[r.state]

@@ -2,11 +2,13 @@
 
 # Signal K Trip Computer
 
-**0.6.1** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.6.2** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
-## Baltic temperatures in 0.6.1
+On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
 
-Trip data shows the Scand Baltic floor plan when the active boat model contains Baltic. Enter Scand Baltic in the manual boat model field or use the Loggbok profile. These are current readings, including when reviewing a past trip. Configure the five temperature paths in Plugin Config. Defaults are environment.inside.{aftCabin,cockpit,cabin,refrigerator,coolBox}.temperature in kelvin. Missing readings and readings older than three minutes display a dash.
+## Baltic temperatures
+
+Trip data shows a compact temperature panel when the active boat model contains Baltic. Enter Scand Baltic in the manual boat model field or use the Loggbok profile. These are current readings, including when reviewing a past trip. Configure the five temperature paths in Plugin Config. Defaults are environment.inside.{aftCabin,cockpit,cabin,refrigerator,coolBox}.temperature in kelvin. Missing readings and readings older than three minutes display a dash.
 
 Version 0.6.1 also supports engine mapping and profile writes on the standard Express router used by Signal K 2.30. Confirm engine mappings between trips.
 
@@ -21,7 +23,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.1.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.2.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.

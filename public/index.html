@@ -8,16 +8,17 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=6">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=601">
-<script src="marine.js?v=601" defer></script>
-<script src="app.js?v=601" defer></script>
+<link rel="stylesheet" href="marine.css?v=602">
+<script src="marine.js?v=602" defer></script>
+<script src="app.js?v=602" defer></script>
 </head>
 <body>
-<header>
+<header id="toolbar">
 <div class="brand"><img id="logo" src="icon.png" alt=""><span>Trip Computer</span></div>
 <nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button></nav>
 <div class="tools"><button id="settings" aria-haspopup="dialog"></button><button id="theme"></button><button id="full"></button><button id="health"></button></div>
 </header>
+<button id="menuHandle" aria-controls="toolbar" type="button"></button>
 <main>
 <section id="energy" hidden></section>
 <section id="fdock" hidden><div class="fd-dock">
