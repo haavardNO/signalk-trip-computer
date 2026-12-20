@@ -57,3 +57,37 @@
 html{overscroll-behavior-y:contain}
 body{min-height:100dvh}
 main{touch-action:pan-y pinch-zoom}
+/* Keep the entire instrument, including both auxiliary arcs, inside its cell. */
+#panel.one #motion{padding:0;background:radial-gradient(ellipse at 50% 48%,var(--panel),var(--inner) 80%)}
+#panel.one #motion>svg{width:100%;height:auto;max-height:65dvh}
+#panel.one #readout{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(160px,1.45fr);padding:.8em;gap:.6em;border:0;border-top:1px solid var(--line)}
+#panel.one #readout .metric{border:0;padding:0;min-width:0}
+#panel.one #readout .elapsed{margin:0}
+#panel.one #readout .overview-soc{gap:.3em}
+#panel.one #readout .soc-reading{gap:.6em}
+#panel.one #readout .soc-battery{height:1.55em}
+@media(min-width:561px) and (max-width:1050px){
+ #panel.one #readout{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #panel.one #readout .overview-soc{grid-column:span 2}
+}
+@media(max-width:560px){
+ main{width:98%}
+ #panel.one{border:0;gap:0;background:var(--inner)}
+ #panel.one #motion>svg{width:100%;max-height:min(55dvh,86vw)}
+ #panel.one #readout{grid-template-columns:repeat(2,minmax(0,1fr));padding:.65em .8em;gap:.55em .8em;border-radius:0}
+ #panel.one #readout .metric{display:flex;flex-direction:row;align-items:baseline;justify-content:space-between;gap:.2em;padding-top:.4em;border-top:1px solid var(--line);font-size:clamp(12px,3.35vw,16px)}
+ #panel.one #readout .tank{flex-wrap:wrap}
+ #panel.one #readout .tank progress{order:3;width:100%;height:10px}
+ #panel.one #readout .tank:only-of-type{grid-column:1/-1}
+ #panel.one #readout .overview-soc{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:1em}
+ #panel.one #readout .soc-reading{width:100%}
+ #panel.one #readout .distance,#panel.one #readout .elapsed{font-size:clamp(20px,6vw,30px);margin:0}
+ #panel.one #readout .metric b{white-space:nowrap}
+ #panel.one #readout .metric:nth-child(3) span{font-size:0}
+ #panel.one #readout .metric:nth-child(3) span:after{content:'Diesel';font-size:clamp(12px,3.35vw,16px)}
+ #panel.one #readout .metric:nth-child(4){flex-direction:column;align-items:center}
+ #panel.one #readout .metric:nth-child(3){flex-direction:column;align-items:center}
+ #panel.one #readout:not(:has(.tank+.tank)) .tank{grid-column:1/-1}
+ #menuHandle{min-height:24px}
+ footer{margin-top:.5em;gap:.4em}
+}

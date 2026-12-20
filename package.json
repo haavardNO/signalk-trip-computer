@@ -1,6 +1,6 @@
 {
   "name": "signalk-trip-computer",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Automatic trip detection, GPS distance, engine and fuel statistics for Signal K (beta)",
   "keywords": [
     "signalk-node-server-plugin",

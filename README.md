@@ -2,7 +2,7 @@
 
 # Signal K Trip Computer
 
-**0.6.2** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.6.3** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
 
@@ -14,7 +14,7 @@ Version 0.6.1 also supports engine mapping and profile writes on the standard Ex
 
 ## Overview and electrical instruments in 0.6.0
 
-The status button shows trip and Loggbok status, active boat and engine mappings, revision and sync time. Pending changes are identified separately from the profile used during a trip. Select one full-width dial or two dials in Settings. Speed uses 0–12 kn, then 0–26 kn or 0–35 kn for a planing hull. Select “Use server speed scale” for the legacy speed gauge. The standard SOG and fuel graphs can be enabled independently. Tap the bottom SOG arc for rudder or load, and the battery for SOC or trip change. These preferences are stored on the display device.
+The status button shows trip and Loggbok status, active boat and engine mappings, revision and sync time. Pending changes are identified separately from the profile used during a trip. Select one full-width dial or two dials in Settings. Narrow windows up to 560 CSS pixels automatically use one dial unless disabled. Tap SOG for live RPM with history and the same auxiliary arcs. Speed uses 0–12 kn, then 0–26 kn or 0–35 kn for a planing hull. Select “Use server speed scale” to use the configured limits without changing the dial design. The standard SOG and fuel graphs can be enabled independently. Tap the bottom SOG arc for rudder or load, and the battery for SOC or trip change. These preferences are stored on the display device.
 
 The dashboard subscribes to both tanks at `tanks.fuel.bb.currentLevel` and `tanks.fuel.stb.currentLevel` (fractions). A single tank displays BB. Electrical uses the SOC bank for voltage and net current, the configured starter battery, `electrical.alternators.port.current`, and `electrical.loads.house.current`. The two configurable solar prefixes default to `electrical.solar.fixed` and `electrical.solar.mobile`. Each provides `power` (W), `current` (A), and the simulator-specific `energyToday` (J). Totals require both sources. Positive bank current means charging. The flow diagram displays measured values and has no control outputs.
 
@@ -23,7 +23,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.2.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.3.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.

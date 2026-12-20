@@ -54,7 +54,8 @@ module.exports=class Telemetry {
       while(rows.length&&rows[0][0]<t-span)rows.shift()
       if(!rows.length||t-rows.at(-1)[0]>=period)rows.push([t,...values])
     }
-    push(this.rows,3,600,[d.speed,d.rate,d.per])
+    const rpm=k=>read(k)==null?null:60*read(k)
+    push(this.rows,3,600,[d.speed,d.rate,d.per,rpm('rpm'),computer.c.twin?rpm('rpm2'):null])
     push(this.sun,20,3600,[d.fixedpower,d.mobilepower])
     return {...d,t,rows:this.rows,sun:this.sun}
   }

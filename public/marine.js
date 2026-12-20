@@ -1,10 +1,13 @@
 'use strict'
 let electricPage=false,showChange=false
 const overviewArc={mode:'angle',band:null}
-const marine={single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false}
+const marine={single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
+const splitView=matchMedia('(max-width: 560px)')
+const singleGauge=()=>marine.single||(marine.autoSplit&&splitView.matches)
+splitView.onchange=()=>render()
 for(const k in marine)if(localStorage['marine.'+k]!=null)marine[k]=localStorage['marine.'+k]==='true'
 function marineForm(){
- const labels=[tr('Single gauge','Én hovedklokke'),tr('Rudder / load arc','Bue for ror / belastning'),tr('Fuel average arc','Bue for snittforbruk'),tr('Speed graph','Fartsgraf'),tr('Fuel graph','Forbruksgraf'),tr('Two fuel tanks','To dieseltanker'),tr('Use server speed scale','Bruk serverens fartsskala')]
+ const labels=[tr('Always use one gauge','Alltid én hovedklokke'),tr('Rudder / load arc','Bue for ror / belastning'),tr('Fuel average arc','Bue for snittforbruk'),tr('Speed / RPM graph','Farts- / RPM-graf'),tr('Fuel graph','Forbruksgraf'),tr('Two fuel tanks','To dieseltanker'),tr('Use server speed scale','Bruk serverens fartsskala'),tr('One gauge in split view (≤560 px)','Én klokke i delt visning (≤560 px)')]
  $('marineSettings').innerHTML=Object.keys(marine).map((k,i)=>`<label><span>${labels[i]}</span><input type="checkbox" id="opt-${k}" ${marine[k]?'checked':''}></label>`).join('')
  const toggle=()=>{for(const k of ['extra','fuelGraph'])$('opt-'+k).disabled=$('opt-single').checked}
  $('opt-single').onchange=toggle
@@ -17,47 +20,95 @@ function marineDemo(d){
  const speed=12.4,rate=d.currentLitresPerHour
  return {aftCabin:19.4,cockpit:23.2,cabin:21.1,refrigerator:4.2,coolBox:6.8,speed,rate,angle:12,load:47,soc:74.8,bb:.68,sb:.52,amps:14.2,alt:0,loads:6.4,start:12.68,voltage:13.62,
  fixedpower:186,mobilepower:95,fixedcurrent:13.65,mobilecurrent:6.98,fixedenergyToday:4536000,mobileenergyToday:2088000,
- t:3600,rows:Array.from({length:201},(_,i)=>{const k=Math.sin((i-200)/10);return [3000+i*3,speed+k,rate+2*k,(rate+2*k)/(speed+k)]}),
+ t:3600,rows:Array.from({length:201},(_,i)=>{const k=Math.sin((i-200)/10);return [3000+i*3,speed+k,rate+2*k,(rate+2*k)/(speed+k),2000+150*k,2020+125*k]}),
  sun:Array.from({length:181},(_,i)=>[i*20,186+10*Math.sin((i-180)/11),95+23*Math.sin((i-180)/8)])}
 }
 function historyLine(d,solar,col,color){
- const rows=solar?d.sun:d.rows,span=solar?3600:600
+ const rows=solar?d.sun:d.rows
+ const seconds=solar?3600:Math.max(0,Math.min(600,d.t-(rows[0]?.[0]??d.t)))
+ const period=seconds<60?fmt(seconds,0)+' s':fmt(seconds/60,seconds<597?1:0)+' min'
+ const span=Math.max(3,seconds)
+ const width=solar?136:120
  const vals=rows.map(r=>r[col]).filter(Number.isFinite)
- if(!vals.length)return {svg:'',avg:null}
+ if(!vals.length)return {svg:'',avg:null,period}
  const avg=vals.reduce((a,b)=>a+b,0)/vals.length
- const range=Math.max(.05,...vals.map(v=>Math.abs(v-avg)))
+ const twin=col>=4&&d.twin
+ const all=twin?rows.flatMap(r=>r.slice(4,6)).filter(Number.isFinite):vals
+ const center=twin?(Math.min(...all)+Math.max(...all))/2:avg
+ const range=Math.max(.05,...all.map(v=>Math.abs(v-center)))
+ const yFor=v=>177-12*(v-center)/range
  let path='',last=null,point=''
  for(const row of rows){
    const v=row[col]
    if(!Number.isFinite(v)){last=null;continue}
-   const x=82+136*(1+(row[0]-d.t)/span),y=177-13*(v-avg)/range
-   path+=(last!=null&&row[0]-last<span/90?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)
+   const x=150+width*(.5+(row[0]-d.t)/span),y=yFor(v)
+   path+=(last!=null&&row[0]-last<=(solar?40:6)?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)
    point=`<circle cx="${x}" cy="${y}" r="1.9" fill="${color}"/>`
    last=row[0]
  }
- return {avg,svg:`<path d="M82 177H218" stroke="var(--muted)" stroke-width=".65" stroke-dasharray="2 2"/><path d="${path}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>${point}`}
+ return {avg,period,svg:`<path d="M${150-width/2} ${yFor(avg)}h${width}" stroke="var(--muted)" stroke-width=".65" stroke-dasharray="2 2"/><path d="${path}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>${point}`}
 }
 function face(d,sog,value,max,unit,sub,graph){
-const gold='var(--gold)',muted='var(--muted)',color=sog?'var(--blue)':gold
+const gold='var(--gold)',muted='var(--muted)',color=sog?(rpmMode?'var(--violet)':'var(--blue)'):gold
 const pt=(a,r)=>[150+r*Math.sin(a*Math.PI/180),150-r*Math.cos(a*Math.PI/180)]
 const curve=(a,b,c,w,r=130)=>b<=a?'':'<path d="M'+pt(a,r)+' A'+r+' '+r+' 0 '+ +(b-a>180)+' 1 '+pt(b,r)+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" stroke-linecap="round"/>'
 function line(a,r,s,c,w){let [x,y]=pt(a,r),[u,v]=pt(a,s);return '<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+v+'" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round"/>'}
 const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="'+size+'" font-weight="650" fill="'+c+'">'+t+'</text>'
-let angle=-120+240*Math.min(1,(value??0)/max),svg=curve(-120,120,'var(--line)',9)+curve(-120,angle,color,9)
-const steps=!sog?50:max===12?48:max*2
-for(let j=0;j<=steps;j++){
- const a=-120+j*240/steps,n=max*j/steps,mark=sog&&n===5,major=!sog?j%10===0:max===12?mark||n%2===0:max===26?n%2===0:n%5===0||j===steps
- const [x,y]=pt(a,96)
- svg+=line(a,120,mark?105:major?109:116,mark?gold:major?'var(--ink)':muted,mark?3:major?2:1)
- if(major)svg+=txt(y+4,fmt(n,Number.isInteger(n)?0:1),mark?15:sog?11.5:14,mark?gold:'var(--ink)',x)
-}
- const title=sog?'SOG':tr('FUEL','DIESEL'),digits=!sog&&distanceMode?2:1
- if(sog)svg+=line(-120+1200/max,137,143,gold,3)
- if(value!=null)svg+=line(angle,106,135,'var(--ink)',4)
- svg+=txt(graph?84:105,title,12,muted)+txt(graph?134:168,fmt(value,digits),graph?48:57)+txt(graph?153:197,unit,16,color)
+ const rpm=sog&&rpmMode,speed=sog&&!rpm
+ const pair=rpm&&d.motors.length===2
+ const digits=rpm?0:!sog&&distanceMode?2:1
+ const title=rpm?tr('REVS','TURTALL'):sog?'SOG':tr('FUEL','DIESEL')
+ const angle=v=>-120+240*Math.max(0,Math.min(1,(v??0)/max))
+ let svg=''
+ const tracks=pair?d.motors:[{value,color}]
+ tracks.forEach((m,i)=>{
+   const r=pair?135-10*i:130,w=pair?7:9
+   svg+=curve(-120,120,'var(--line)',w,r)+curve(-120,angle(m.value),m.value>max?'var(--red)':m.color,w,r)
+ })
+ const interval=max<=12?2:max<=20?3:max<=30?4:max<=50?5:Math.ceil(max/80)*10
+ const labels=speed?[0]:Array.from({length:rpm?5:6},(_,i)=>max*i/(rpm?4:5))
+ if(speed){
+   const gap=max/13
+   for(let n=max===26?2:interval;n<max-gap*.75;n+=max===26?2:interval)
+     if(max<5||Math.abs(n-5)>=gap)labels.push(n)
+   if(max>=5){
+     if(max>65)labels.shift()
+     labels.push(5)
+   }
+   if(max<5||max-5>=gap)labels.push(max)
+   labels.sort((a,b)=>a-b)
+ }
+ const steps=speed&&max<=35&&Number.isInteger(max)?max*(max<=12?4:2):50
+ for(let j=0;j<=steps;j++){
+   const n=max*j/steps
+   if(!labels.some(v=>Math.abs(v-n)<max/100))svg+=line(angle(n),119,115,muted,1)
+ }
+ for(const n of labels){
+   const mark=speed&&n===5,a=angle(n),[x,y]=pt(a,rpm?91:96)
+   svg+=line(a,119,mark?104:109,mark?gold:'var(--ink)',mark?3:2)
+   svg+=txt(y+4,fmt(n,Number.isInteger(n)?0:1),mark?15:rpm?10.5:12,mark?gold:'var(--ink)',x)
+   if(mark)svg+=line(a,138,143,gold,3)
+ }
+ if(!pair&&Number.isFinite(value))svg+=line(angle(value),106,135,'var(--ink)',4)
+ if(pair){
+   svg+=txt(graph?82:98,'RPM',12,muted)
+   d.motors.forEach((m,i)=>{
+     const y=(graph?114:143)+i*(graph?32:40)
+     svg+=txt(y,m.label,13,m.color,107)+txt(y,fmt(m.value,0),27,'var(--ink)',165)
+   })
+ }else{
+   svg+=txt(graph?83:103,title,12,muted)+txt(graph?131:164,fmt(value,digits),rpm?(graph?38:45):(graph?45:54))+txt(graph?152:194,unit,15,color)
+ }
  if(graph){
-   const h=historyLine(d,false,sog?1:distanceMode?3:2,color)
-   svg+=h.svg+txt(206,'Ø '+fmt(h.avg,digits)+' '+unit+' · 10 min',10,muted)
+   const h=historyLine(d,false,rpm?4:sog?1:distanceMode?3:2,tracks[0].color)
+   let label=fmt(h.avg,digits)+' '+unit
+   svg+=h.svg
+   if(pair){
+     const second=historyLine(d,false,5,tracks[1].color)
+     svg+=second.svg
+     label=fmt(h.avg,0)+' / '+fmt(second.avg,0)
+   }
+   svg+=txt(206,'Ø '+label+' · '+h.period,10,muted)
  }
  if(sub&&sog){
    const arc=dockArc(d,dockSelection(data.profile,prefs),overviewArc.mode,tr,fmt)
@@ -67,30 +118,43 @@ for(let j=0;j<=steps;j++){
    svg+=txt(231,tr('TRIP AVG','TURSNITT'),10,muted)+txt(249,fmt(avg,digits)+' '+unit,13,gold)+curve(140,220,'var(--line)',6)
    if(avg!=null)svg+=curve(220-80*Math.min(1,avg/max),220,gold,6)
  }
- const single=sog&&marine.single
+ const single=sog&&singleGauge()
  if(single){
    for(const [x,a,b,n,limit,c,label,u] of [[15,-114,-61,d.rate,d.total,gold,tr('FUEL','DIESEL'),tr(' L/h',' L/t')],[285,61,114,d.soc,100,'var(--green)','SOC',' %']]){
-     const len=(b-a)*Math.min(1,n/limit)
+     const len=(b-a)*Math.max(0,Math.min(1,(n??0)/limit))
      svg+=curve(a,b,'var(--line)',9,155)+curve(x===15?a:b-len,x===15?a+len:b,c,9,155)+txt(237,label,10,muted,x)+txt(253,fmt(n,x===15?1:0)+u,12,c,x)
    }
  }
  return '<svg text-anchor="middle" viewBox="'+(single?'-22 4 344 ':'0 4 300 ')+(sub?284:single?258:237)+'">'+svg+'</svg>'
 }
 function marineGauges(r,unit){
- const t=data.telemetry
- $('panel').classList.toggle('one',marine.single)
- $('diesel').hidden=marine.single
- if(!t)return
- const total=Object.values(r.engines).reduce((s,m)=>s+(m.maxLPH||65),0)||65
- const d={...t,total,twin:Object.keys(r.engines).length===2}
+ const t=data.telemetry||{rows:[],speed:r.display.currentSpeedKnots,rate:r.display.currentLitresPerHour,per:r.display.currentLitresPerNM,soc:r.details?.currentSoc}
+ const single=singleGauge()
+ $('panel').classList.toggle('one',single)
+ $('diesel').hidden=single
+ const entries=Object.entries(r.engines)
+ const total=entries.reduce((s,[,m])=>s+(m.maxLPH||65),0)||65
+ const motors=entries.map(([id,m],i)=>{
+   const port=id==='port'||(id!=='starboard'&&!i)
+   return {value:m.display.currentRPM,label:id==='port'?tr('P','BB'):id==='starboard'?tr('S','SB'):String(i+1),color:port?'var(--red)':'var(--green)'}
+ })
+ const d={...t,total,motors,twin:motors.length===2}
  dockMode(overviewArc,d.speed)
- const max=d.speed>12?((prefs.hull||data.profile.hull)==='Planing'?35:26):12
- const custom=!rpmMode&&!marine.classic
- if(custom)$('motion').innerHTML=face(d,true,d.speed,max,'kn',marine.arc,marine.sogGraph)
- $('motion').classList.toggle('custom',custom)
- $('diesel').classList.add('custom')
- $('diesel').innerHTML=face(d,false,distanceMode?d.per:d.rate,distanceMode?Math.max(5,Math.ceil((d.per||0)/5)*5):total,unit,marine.extra,marine.fuelGraph)
- if(custom&&marine.arc){
+ let max=d.speed>12?((prefs.hull||data.profile.hull)==='Planing'?35:26):12
+ if(marine.classic){
+   const [limit,fixed]=speedScale(data.profile,d.speed,false)
+   max=limit||max
+   if(!fixed)while(d.speed>max)max*=2
+ }
+ if(rpmMode)max=Math.max(1,...entries.map(([,m])=>m.maxRPM||3800))
+ const motion=$('motion'),diesel=$('diesel')
+ motion.classList.add('custom')
+ diesel.classList.add('custom')
+ motion.title=tr('Switch to ','Bytt til ')+(rpmMode?'SOG':'RPM')
+ diesel.title=tr('Switch to ','Bytt til ')+(distanceMode?tr('L/h','L/t'):'L/nm')
+ motion.innerHTML=face(d,true,rpmMode?motors[0]?.value:d.speed,max,rpmMode?'RPM':'kn',marine.arc,marine.sogGraph)
+ if(!single)diesel.innerHTML=face(d,false,distanceMode?d.per:d.rate,distanceMode?Math.max(5,Math.ceil((d.per||0)/5)*5):total,unit,marine.extra,marine.fuelGraph)
+ if(marine.arc){
    const arc=$('motion').querySelector('svg svg')
    arc.insertAdjacentHTML('afterbegin','<rect x="90" width="200" height="64" fill="transparent"/>')
    arc.style.pointerEvents='all'

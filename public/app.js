@@ -246,62 +246,6 @@ $('diesel').onclick=()=>{
   localStorage.tcDiesel=distanceMode?'distance':'hour'
   render()
 }
-function gauge(button,title,value,unit,color,base,fixed,digits,next,twin=null) {
-  let max=base
-  if(fixed && value>max) color='var(--red)'
-  while(!fixed && value>max) max*=2
-  const point=(f,r)=>{
-    const angle=(f*260-130)*Math.PI/180
-    return [160+Math.sin(angle)*r,152-Math.cos(angle)*r]
-  }
-  const arc=(f,r=132)=>'M'+point(0,r)+'A'+r+' '+r+' 0 '+(f*260>180?1:0)+' 1 '+point(f,r)
-  const progress=Math.min(1,value/max)
-  let ticks=''
-  for(let i=0;i<=40;i++) {
-    const f=i/40,major=i%(max>99||max%8?10:5)===0,[x,y]=point(f,91)
-    ticks+='<path d="M'+point(f,119)+'L'+point(f,major?105:112)+'" stroke="var(--muted)" stroke-width="'+(major?2.5:1.2)+'"/>'
-    if(major) ticks+='<text x="'+x+'" y="'+(y+5)+'" font-size="14" fill="var(--muted)">'+fmt(max*f,Number.isInteger(max*f)?0:max<1?2:1)+'</text>'
-  }
-  const display=fmt(value,digits)
-  const line=(v,r,c)=>`<path d="${arc(1,r)}" fill="none" stroke="var(--line)" stroke-width="8" stroke-linecap="round"/>`+
-    (v>0?`<path d="${arc(Math.min(1,v/max),r)}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`:'')
-  const ring=twin?twin.map((m,i)=>line(m.value,141-12*i,m.color)).join(''):
-    `<path d="${arc(1)}" fill="none" stroke="var(--line)" stroke-linecap="round" stroke-width="11"/>
-    ${value>0?'<path d="'+arc(progress)+'" stroke="'+color+'" fill="none" stroke-linecap="round" stroke-width="11"/>':''}
-    ${value!=null?'<path d="M151 12L169 12L160 37Z" transform="rotate('+(progress*260-130)+' 160 152)" fill="var(--ink)"/>':''}`
-  const center=twin?twin.map((m,i)=>`
-    <text x="115" y="${146+i*43}" font-size="18" fill="${m.color}">${m.label}</text>
-    <text x="177" y="${152+i*43}" font-size="36" fill="var(--ink)">${fmt(m.value,0)}</text>`).join(''):
-    `<text x="160" y="181" font-size="${display.length>5?42:display.length>4?49:59}" font-weight="650" letter-spacing="-2" fill="var(--ink)">${display}</text>`
-  const reading=twin?twin.map(m=>m.name+' '+fmt(m.value,0)).join(', '):display
-  button.title=tr('Switch to ','Bytt til ')+next
-  button.setAttribute('aria-label',title+' '+reading+' '+unit+'. '+button.title)
-  button.innerHTML=`<svg viewBox="0 0 320 267" text-anchor="middle" aria-hidden="true">
-   ${ring}${ticks}
-   <text x="160" y="${twin?111:123}" font-size="15" font-weight="600" letter-spacing="1" fill="${color}">${title.toUpperCase()}</text>
-   ${center}
-   <text x="160" y="${twin?219:211}" font-size="20" fill="${color}">${unit}</text>
-   <text x="160" y="250" font-size="18" fill="var(--muted)">⇄ ${next}</text>
-  </svg>`
-}
-function instruments(r,avg,speed,rate,economy,lph,per) {
-  const engines=Object.entries(r.engines), d=r.display
-  const speedLimits=speedScale(data.profile,speed,avg)
-  const speedLabel=tr('Speed','Fart')
-  if(rpmMode) {
-    const revs=engines.map(([id,m],i)=>{
-      const side=id==='port'?0:id==='starboard'?1:i
-      return {name:engineName(id,true),value:avg?m.display.averageRPM:m.display.currentRPM,
-        label:id==='port'?tr('P','BB'):id==='starboard'?tr('S','SB'):String(i+1),
-        color:side?'var(--green)':'var(--red)'}
-    })
-    gauge($('motion'),avg?tr('Avg RPM','Snitt'):tr('Revs','Turtall'),revs[0]?.value,'RPM','var(--violet)',
-      Math.max(...engines.map(([,m])=>m.maxRPM||3800),1),true,0,speedLabel,revs.length===2?revs:null)
-  } else gauge($('motion'),avg?tr('Avg speed','Snittfart'):speedLabel,speed,'kn','var(--blue)',...speedLimits,1,'RPM')
-  const total=engines.reduce((sum,[,m])=>sum+(m.maxLPH||65),0)
-  gauge($('diesel'),avg?tr('Avg fuel','Snitt'):tr('Fuel flow','Diesel'),d[distanceMode?economy:rate],
-    distanceMode?per:lph,'var(--gold)',distanceMode?4:total,!distanceMode,distanceMode?2:1,distanceMode?lph:per)
-}
 let docking=false,graphs=false,details=false,asTime=false
 const compact=matchMedia('(max-width: 740px), (orientation: portrait) and (max-width: 900px)')
 const shortPanel=matchMedia('(max-width: 740px) and (max-height: 680px)')
@@ -536,7 +480,7 @@ function render() {
     drawDock()
     return
   }
-  const focus=layout==='focus'||(layout==='auto'&&shortPanel.matches)
+  const focus=layout==='focus'||(layout==='auto'&&(shortPanel.matches||splitView.matches))
   document.body.classList.toggle('focus',focus)
   $('engines').hidden=$('panel').hidden||focus||compact.matches
   $('mini').hidden=$('panel').hidden||focus||!compact.matches
@@ -562,10 +506,8 @@ function render() {
   const rate=avg?'averageLitresPerHour':'currentLitresPerHour'
   const economy=avg?'averageLitresPerNM':'currentLitresPerNM'
   const label=avg?tr('Average','Snitt'):tr('Now','Nå')
-  const speed=avg?d.averageSpeedKnots:d.currentSpeedKnots
-  instruments(r,avg,speed,rate,economy,lph,per)
-  marineGauges(r,distanceMode?per:lph)
-  const alternate=distanceMode?fmt(d[rate])+' '+lph:fmt(d[economy],2)+' '+per
+  if(!$('panel').hidden) marineGauges(r,distanceMode?per:lph)
+  const alternate=singleGauge()?fmt(d[economy],2)+' '+per:distanceMode?fmt(d[rate])+' '+lph:fmt(d[economy],2)+' '+per
   $('readout').innerHTML=`<div><small>${tr('Distance','Distanse')}</small><div class="distance">${fmt(d.distanceNM,2)} <em>nm</em></div></div>
     <div><small>${tr('Trip time','Turtid')}</small><div class="elapsed">${d.tripTime}</div></div>
     <div class="metric"><span>${tr('Fuel used','Diesel brukt')}</span><b>${fmt(d.fuelUsedLitres)} L</b></div>
