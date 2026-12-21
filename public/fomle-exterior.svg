@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -2 80 212" width="80" height="212">
+<defs>
+<linearGradient id="ivory"><stop stop-color="#928f8a"/><stop offset=".07" stop-color="#fffdf2"/><stop offset=".68" stop-color="#f5efdf"/><stop offset=".94" stop-color="#e3dacc"/><stop offset="1" stop-color="#8a8986"/></linearGradient>
+<linearGradient id="pane" x2=".45" y2="1"><stop stop-color="#112940"/><stop offset=".42" stop-color="#537591"/><stop offset=".48" stop-color="#91acbd"/><stop offset=".50" stop-color="#51708a"/><stop offset="1" stop-color="#102237"/></linearGradient>
+<pattern id="teak" width="3" height="5" patternUnits="userSpaceOnUse"><rect width="3" height="5" fill="#b77b49"/><path d="M0 0v5" stroke="#6a3921" stroke-width=".8"/></pattern>
+</defs>
+<g stroke="#817a73" stroke-width=".55" fill="url(#ivory)" stroke-linejoin="round">
+<rect x="-30" y="190" width="60" height="16" rx="4"/>
+<rect x="-27" y="193" width="54" height="11" rx="2" fill="url(#teak)"/>
+<path d="M0 9Q-35 29 -36 92L-33 191Q-32 199 0 198Q32 199 33 191L36 92Q35 29 0 9Z" stroke="#bac6ce" stroke-width="1.4"/>
+<path d="M-4 23L-3 1H3L4 23Z"/><rect x="-2" y="2" width="4" height="15" fill="url(#teak)"/>
+<path d="M-29 105L-26 63Q-23 47 -12 41Q0 37 12 41Q23 47 26 63L29 105Z" fill="#173249"/>
+<path d="M-27 104L-22 59Q-20 49 -13 47Q0 43 13 47Q20 49 22 59L27 104Z"/>
+<rect x="-9" y="57" width="18" height="18" rx="2" fill="#c7c7bf"/>
+<rect x="-7.6" y="58.4" width="15.2" height="15.2" rx="1" fill="url(#pane)"/>
+<path d="M-28 107H28V160H-28Z" fill="url(#teak)" stroke="#56301b" stroke-width="2"/>
+<path d="M-27 125V150H0" fill="none" stroke="#fcf1db" stroke-width="9"/>
+<rect x="-19" y="125" width="9" height="21" rx="2" fill="#8d4c29" stroke="#deb079"/>
+<path d="M5 106H27V120H5Z" fill="#0e2843"/><circle cx="16" cy="119" r="4" stroke="#502c19" stroke-width="1.6" fill="none"/>
+<rect x="9" y="127" width="14" height="13" rx="3"/><rect x="8" y="137" width="16" height="4" rx="2" fill="#e3d4bc"/>
+<path d="M-31 126L-29 99Q0 87 29 99L31 126L24 111Q0 102 -24 111Z" fill="url(#pane)" stroke="#102233" stroke-width="1.4"/>
+<path d="M-25 98L-24 111M-8 94V107M8 94V107M25 98L24 111" stroke="#f5ede1" stroke-width="1.4"/>
+<path d="M-29 156Q0 152 29 156V189Q0 195 -29 189Z" fill="#102c48"/>
+<rect x="-27" y="158" width="54" height="31" rx="5"/>
+<rect x="-22" y="161" width="44" height="24" rx="4" fill="none" stroke="#d1c9b9"/>
+<g transform="scale(-1 1)"><path d="M4 15Q34 34 34 98L31 189" stroke="#6c7172" stroke-width="1.3" fill="none"/><path d="M4 15Q33 34 33 98L30 189" stroke="#fff" fill="none"/><path d="M17 54L21 87M24 164V183" stroke="#aba398" stroke-width="1.4"/><rect x="30" y="78" width="2" height="7" rx="1" fill="#687781"/></g><g transform="scale(1 1)"><path d="M4 15Q34 34 34 98L31 189" stroke="#6c7172" stroke-width="1.3" fill="none"/><path d="M4 15Q33 34 33 98L30 189" stroke="#fff" fill="none"/><path d="M17 54L21 87M24 164V183" stroke="#aba398" stroke-width="1.4"/><rect x="30" y="78" width="2" height="7" rx="1" fill="#687781"/></g>
+</g></svg>

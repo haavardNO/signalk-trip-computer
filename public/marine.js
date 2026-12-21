@@ -8,24 +8,34 @@ splitView.onchange=()=>render()
 for(const k in marine)if(localStorage['marine.'+k]!=null)marine[k]=localStorage['marine.'+k]==='true'
 const slots={left:'fuel',right:'soc',bottom:marine.arc?'auto':'off',diesel:marine.extra?'average':'off'}
 for(const k in slots)slots[k]=localStorage['slot.'+k]||slots[k]
+function fuelCount(){
+ return data?.profile?.fuel?.count||(marine.twoTanks?2:1)
+}
 function marineForm(){
+ const fuel=data?.profile?.fuel
+ const two=fuelCount()===2
  const field=(id,title,items,value)=>`<label><span>${title}</span><select id="opt-${id}">${Object.entries(items).map(([k,v])=>`<option value="${k}" ${k===value?'selected':''}>${v}</option>`).join('')}</select></label>`
  const check=(id,title)=>`<label><span>${title}</span><input type="checkbox" id="opt-${id}" ${marine[id]?'checked':''}></label>`
- const choices={fuel:tr('Fuel flow','Diesel L/t'),soc:'SOC',load:tr('Load','Belastning'),rpm:'RPM',speed:'SOG',bb:'Diesel BB',sb:'Diesel SB'}
+ const choices={fuel:tr('Fuel flow','Diesel L/t'),soc:'SOC',load:tr('Load','Belastning'),rpm:'RPM',speed:'SOG',bb:two?'Diesel BB':'Diesel',...(two?{sb:'Diesel SB'}:{})}
  const off={off:tr('Off','Av')}
- const select=(k,title,items)=>field(k,title,items,slots[k])
+ const select=(k,title,items)=>field(k,title,items,!two&&slots[k]==='sb'?'bb':slots[k])
  $('marineSettings').innerHTML=field('screen',tr('Instruments','Instrumentoppsett'),{
  auto:tr('Auto · one below 561 px','Auto · én ved ≤560 px'),one:tr('Split / phone · one','Delt / mobil · én'),two:tr('Tablet · two','Nettbrett · to')},marine.single?'one':marine.autoSplit?'auto':'two')+
+ '<details><summary>'+tr('Fuel','Drivstoff')+'</summary>'+
+ (fuel?.count?'<p>'+tr('Diesel tanks','Dieseltanker')+' · '+fuel.count+' · '+(fuel.source==='Loggbok'?'Loggbok':'Signal K')+'</p>':
+ field('tankCount',tr('Diesel tanks','Antall dieseltanker'),{'1':'1','2':'2'},String(fuelCount())))+
+ '<p>'+tr('Set names, capacities and level paths in Signal K → Trip Computer → Fuel.','Angi navn, kapasitet og nivåstier i Signal K → Trip Computer → Fuel.')+'</p></details>'+
  '<details open><summary>'+tr('Gauge fields','Instrumentfelt')+'</summary>'+
  select('bottom',tr('Lower arc','Nedre bue'),{auto:tr('Auto · rudder / load','Auto · ror / belastning'),angle:tr('Rudder / IPS','Ror / IPS'),...choices,...off})+
  select('left',tr('Left · single gauge','Venstre · én klokke'),choices)+select('right',tr('Right · single gauge','Høyre · én klokke'),choices)+
  select('diesel',tr('Fuel arc','Dieselbue'),{average:tr('Trip average','Tursnitt'),...choices,...off})+'</details>'+
  '<details><summary>'+tr('Graphs and scales','Grafer og skalaer')+'</summary>'+
  check('sogGraph',tr('Speed / RPM graph','Farts- / RPM-graf'))+check('fuelGraph',tr('Fuel graph','Forbruksgraf'))+
- check('classic',tr('Use server speed scale','Bruk serverens fartsskala'))+check('twoTanks',tr('Two fuel tanks','To dieseltanker'))+'</details>'
+ check('classic',tr('Use server speed scale','Bruk serverens fartsskala'))+'</details>'
 }
 function saveMarine(){
- for(const k in slots)localStorage['slot.'+k]=slots[k]=$('opt-'+k).value
+ if($('opt-tankCount'))marine.twoTanks=$('opt-tankCount').value==='2'
+ for(const k in slots)localStorage['slot.'+k]=slots[k]=(!marine.twoTanks&&!data?.profile?.fuel?.count&&$('opt-'+k).value==='sb')?'bb':$('opt-'+k).value
  marine.single=$('opt-screen').value==='one'
  marine.autoSplit=$('opt-screen').value==='auto'
  marine.arc=slots.bottom!=='off'
@@ -37,6 +47,7 @@ function saveMarine(){
  overviewArc.band=null
 }
 function metricSlot(d,key){
+ if(key==='sb'&&fuelCount()===1)key='bb'
  const revs=d.motors.map(m=>m.value)
  const rpm=revs.length&&revs.every(Number.isFinite)?revs.reduce((a,b)=>a+b,0)/revs.length:null
  const percent=v=>v==null?null:v*100
@@ -46,7 +57,7 @@ function metricSlot(d,key){
    fuel:[d.rate,d.total,'var(--gold)',tr('FUEL','DIESEL'),tr(' L/h',' L/t'),1],
    soc:[d.soc,100,'var(--green)','SOC',' %',0],
    load:[d.load,100,'var(--blue)',d.twin?'Ø LOAD':'LOAD',' %',0],
-   bb:[percent(d.bb),100,'var(--gold)','BB',' %',0],
+   bb:[percent(d.bb),100,'var(--gold)',fuelCount()===1?'Diesel':'BB',' %',0],
    sb:[percent(d.sb),100,'var(--gold)','SB',' %',0]
  }
  return options[key]||options.load
@@ -210,7 +221,7 @@ function marineReadout(level,change,start,latest){
  el.setAttribute('role','button')
  el.querySelector('.soc-change')?.remove()
  function switchSoc(){
-   el.firstElementChild.textContent=showChange?tr('SOC change','SOC på tur'):'SOC ⇄'
+   el.firstElementChild.textContent=showChange?tr('SOC · Trip','SOC · Tur'):'SOC ⇄'
    const hasChange=showChange&&[change,start,latest].every(Number.isFinite)
    const base=el.querySelector('.soc-base'), delta=el.querySelector('.soc-delta')
    const clamp=v=>Math.max(0,Math.min(100,v))
@@ -221,14 +232,38 @@ function marineReadout(level,change,start,latest){
    el.setAttribute('aria-label',hasChange?
      tr('Battery','Batteri')+' '+fmt(start,1)+' % → '+fmt(latest,1)+' %, '+(change>0?'+':'')+fmt(change)+' pp':
      tr('Battery SOC','Batterinivå')+' '+fmt(level,0)+' %')
-   el.querySelector('b').textContent=showChange?(change>0?'+':'')+fmt(change)+' pp':fmt(level,0)+' %'
+   const reading=el.querySelector('b')
+   const unit=document.createElement('small')
+   unit.textContent=showChange?' pp':' %'
+   reading.textContent=showChange?(hasChange?(change>0?'+':'')+fmt(change):'—'):fmt(level,0)
+   reading.append(unit)
+   el.classList.toggle('soc-gain',hasChange&&change>0)
+   el.classList.toggle('soc-loss',hasChange&&change<0)
  }
  switchSoc()
  el.onclick=()=>{showChange=!showChange;switchSoc()}
  el.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();el.click()}}
- for(const key of marine.twoTanks?['bb','sb']:['bb']){
-   const n=data.telemetry?.[key]
-   el.insertAdjacentHTML('beforebegin',`<div class="metric tank"><span>Diesel ${marine.twoTanks?key.toUpperCase():''}</span><progress max="1" value="${n??0}"></progress><b>${n==null?'—':fmt(100*n,0)+' %'}</b></div>`)
+ const count=fuelCount()
+ $('panel').classList.toggle('one-tank',count===1)
+ for(let i=0;i<count;i++){
+   const n=data.telemetry?.[i?'sb':'bb']
+   const tank=data.profile?.fuel?.tanks[i]
+   const row=document.createElement('div')
+   row.className='metric tank'
+   const title=document.createElement('span'),bar=document.createElement('progress'),value=document.createElement('b')
+   title.textContent=tank?.name||(count===1?'Diesel':i?'Diesel SB':'Diesel BB')
+   title.title=title.textContent
+   bar.max=1
+   bar.value=n??0
+   bar.setAttribute('aria-label',title.textContent)
+   value.textContent=n==null?'—':fmt(100*n,0)+' %'
+   if(n!=null&&tank?.capacityLitres){
+     const litres=document.createElement('small')
+     litres.textContent=' · '+fmt(n*tank.capacityLitres,0)+' L'
+     value.append(litres)
+   }
+   row.append(title,bar,value)
+   el.before(row)
  }
 }
 function drawElectric(){

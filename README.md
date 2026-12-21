@@ -2,7 +2,7 @@
 
 # Signal K Trip Computer
 
-**0.6.6** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.6.7** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
 
@@ -19,6 +19,12 @@ Open Buddy and tap a vessel card to highlight its bearing. Heading up is the def
 The selected boat shows up to two minutes of paired distance observations and RPM by engine when the P2P peer shares propulsion.<id>.revolutions.
 
 The selected card compares the buddy’s SOG and true COG with yours. Differences are buddy minus own, with the shortest signed angle (positive clockwise). Green indicates speeds within 0.2 kn or courses within 5°. Range trend is independent. Green with a downward arrow means closing and red with an upward arrow means opening. The rate is the average change in metres per minute over the sampled interval. Range requires own GPS within 10 seconds and a buddy position within 60 seconds. These are asynchronous reports and may be delayed. Do not use for collision avoidance.
+
+## Dock weather
+
+Open the MET wind panel in Dock to replay a day of wind and hourly precipitation. Auto uses true compass heading. Manual locks the bow to the selected angle while you scrub through the forecast. The active boat profile selects the Scand Baltic or NordWest illustration. Other boat profiles use a generic silhouette.
+
+Dock uses the separate [MET Nowcast](https://api.met.no/weatherapi/nowcast/2.0/documentation) feed for current precipitation. Dock shows a compact indicator only when the nowcast reports precipitation now. Signal K sends rounded GPS coordinates to MET and caches forecasts on the server. Indicators stay hidden when the relevant nowcast data is unavailable.
 
 ## Estimated engine load
 
@@ -41,7 +47,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.6.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.7.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
@@ -186,3 +192,7 @@ The web app reads `GET /plugins/signalk-trip-computer/dock`. Speed and rudder re
 The speed dial uses 0–5 kn at low speed, expanding in 10 kn steps above 5 kn. A single horizontal bar beneath it shows the common steering angle for both rudder and twin IPS installations. Set **Dock · steering** in Plugin Config or override the label on this display in Boat and engines. Auto recognises the NordWest 375 and twin IPS model names.
 
 **Dock · common rudder / IPS angle path** defaults to `steering.rudderAngle`. If needed enter the measured common angle path relative to vessels.self, in radians with positive readings to starboard. Verify centre and direction against the instruments. The old separate IPS paths and boat illustration preference are ignored. No individual drive angles are inferred.
+
+### Diesel tanks (0.6.7)
+
+In Signal K plugin configuration under Fuel, select Auto, 1 or 2. Auto follows the active Loggbok profile's optional fuelTanks list, falling back to Settings → Fuel on each display. Selecting 1 or 2 forces manual metadata. Tank 1 is single or port, tank 2 is starboard. Set local level paths (0–1), optional names and capacities in litres (0 means unknown). Defaults are tanks.fuel.bb.currentLevel and tanks.fuel.stb.currentLevel. Remaining litres are estimates from level × capacity. Missing or stale readings show a dash.

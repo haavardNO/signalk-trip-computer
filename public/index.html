@@ -8,8 +8,8 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=6">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=604">
-<script src="marine.js?v=604" defer></script>
+<link rel="stylesheet" href="marine.css?v=6072">
+<script src="marine.js?v=6072" defer></script>
 <script src="radar.js" defer></script>
 <script src="app.js?v=604" defer></script>
 </head>
@@ -39,11 +39,21 @@
 </div>
 </div>
 <div class="fd-set" hidden role="group" aria-label="Simulert manøver"><button>Inn mot kai</button><button>Finmanøver</button><button>Fortøyd</button></div><details id="dockWind" class="dock-wind">
-<summary>Vindvarsel · MET</summary>
+<summary><span id="weatherTitle">Værvarsel</span> · MET <span id="dockWindBrief" class="windBrief" hidden></span> <span id="dockRain" class="nowRain" hidden></span></summary>
 <div class="wind-core">
 <div id="windDiagram"></div>
 <div><strong id="windTime"></strong><p id="windValue"></p><p id="windDirection"></p></div>
 </div>
+<div class="wind-heading">
+<strong id="windHeadingValue"></strong>
+<div role="group" aria-label="Heading"><button type="button" id="windAuto">Auto</button> <button type="button" id="windManual">Manuell</button></div>
+<label id="windHeadingControl" hidden>Baug <input id="windHeading" type="range" min="0" max="359" value="0" aria-label="Planlagt baug"></label>
+</div>
+<section id="rainForecast" hidden>
+<div class="rainHeading"><span id="rainTitle"></span><strong id="windRain"></strong></div>
+<div id="rainBars" aria-hidden="true"></div>
+<div id="rainHours"></div>
+</section>
 <div class="wind-controls"><button type="button" id="windPlay"></button><input id="windSeek" type="range" min="0" max="0" value="0" aria-label="Varseltid"></div>
 <p id="windStatus"></p>
 </details>

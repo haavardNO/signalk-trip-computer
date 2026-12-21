@@ -11,6 +11,8 @@ const properties={
     id:{type:'string',title:'MMSI (9 digits) or Signal K vessel ID',pattern:'^(vessels[.])?([0-9]{9}|(?![0-9]+$)[a-zA-Z0-9_:-]{1,128})$'},
     name:{type:'string',title:'Display name'},model:choice('Boat icon','Generic','Scand','NordWest')
   }}},
+  tankMode:choice('Diesel tanks','Auto','1','2'),
+  ...require('./telemetry').tankOptions,
   ...require('./telemetry').zoneOptions,
   fixedSolar:{type:'string',title:'Fixed solar · path prefix',default:'electrical.solar.fixed'},
   mobileSolar:{type:'string',title:'Mobile solar · path prefix',default:'electrical.solar.mobile'},
@@ -51,6 +53,7 @@ function sharedProfile(c) {
 }
 module.exports=app=>{
   const windForecast=require('./weather')()
+  const rainForecast=require('./weather')(fetch,'nowcast')
   let radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
@@ -108,6 +111,7 @@ module.exports=app=>{
         opt[k]<p.minimum || opt[k]>p.maximum)) || (p.pattern && !new RegExp(p.pattern).test(opt[k])))
         throw Error('Invalid setting: '+k)
     }
+    if(opt.tankMode==='2'&&opt.tank1Path===opt.tank2Path)throw Error('Choose different diesel tank paths')
     opt.speedBands=opt.speedBands.split(',').map(Number)
     if(opt.speedBands.length>12 || opt.speedBands.some((v,i)=>!Number.isFinite(v)||v<0.1||v>200||v<=opt.speedBands[i-1]))
       throw Error('Enter 1–12 increasing speed limits in knots, e.g. 3,6,9,15,23')
@@ -230,13 +234,15 @@ module.exports=app=>{
         res.json(sharedProfile(current.c))
       })
     })
-    router.get('/dock-weather',async(req,res)=>{
+    const weatherRoute=forecast=>async(req,res)=>{
       if(!computer)return res.sendStatus(503)
       const t=now()
-      const own=radar.own
-      const position=own.pos&&t-own.pos.at<=10?own.pos.value:null
-      return res.set('Cache-Control','no-store').json(await windForecast(position,t))
-    })
+      const fix=radar.own.pos
+      const position=fix&&t-fix.at<=10?fix.value:null
+      return res.set('Cache-Control','no-store').json(await forecast(position,t))
+    }
+    router.get('/dock-weather',weatherRoute(windForecast))
+    router.get('/rain-now',weatherRoute(rainForecast))
     router.get('/dock',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       const t=now(), twin=!!computer.c.twin
@@ -253,6 +259,7 @@ module.exports=app=>{
       const t=now(), last=computer.dashboard(t,true)
       res.set('Cache-Control','no-store').json({
         profile:{
+          fuel:require('./telemetry').fuelSettings(opt,computer.profileSnapshot),
           ...boatSettings(),source:opt.profileSource,engine:opt.engine,secondEngine:opt.secondEngine,
           canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis

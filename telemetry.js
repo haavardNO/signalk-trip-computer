@@ -9,7 +9,7 @@ module.exports=class Telemetry {
     this.paths={
       voltage:bank+'.voltage', amps:bank+'.current',
       alt:'electrical.alternators.port.current', loads:'electrical.loads.house.current',
-      bb:'tanks.fuel.bb.currentLevel', sb:'tanks.fuel.stb.currentLevel'
+      bb:c.tank1Path||'tanks.fuel.bb.currentLevel', sb:c.tank2Path||'tanks.fuel.stb.currentLevel'
     }
     for(const side of ['fixed','mobile']){
       const base=c[side+'Solar']||'electrical.solar.'+side
@@ -19,6 +19,7 @@ module.exports=class Telemetry {
     for(const zone of Object.keys(zones)){
       this.paths[zone]=c[zone+'Path']||'environment.inside.'+zone+'.temperature'
     }
+    if(c.tankMode==='1'||this.paths.bb===this.paths.sb)delete this.paths.sb
     this.values=new Map()
     this.keys=new Set(Object.values(this.paths))
     this.rows=[]
@@ -66,3 +67,21 @@ module.exports.zoneOptions=Object.fromEntries(Object.entries(zones).map(([key,na
   type:'string',title:'Baltic · '+name+' temperature path (K)',default:'environment.inside.'+key+'.temperature',
   pattern:'^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$',maxLength:180
 }]))
+
+module.exports.tankOptions={}
+for(const i of [1,2]){
+  const prefix='tank'+i
+  module.exports.tankOptions[prefix+'Path']={type:'string',title:'Tank '+i+' · Signal K level path (0–1)',
+    default:'tanks.fuel.'+(i===1?'bb':'stb')+'.currentLevel',pattern:'^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$',maxLength:180}
+  module.exports.tankOptions[prefix+'Name']={type:'string',title:'Tank '+i+' · name (optional)',default:'',maxLength:24}
+  module.exports.tankOptions[prefix+'Litres']={type:'number',title:'Tank '+i+' · capacity in litres (0 = unknown)',default:0,minimum:0,maximum:1000000}
+}
+module.exports.fuelSettings=(c,profile)=>{
+  const imported=c.tankMode==='Auto'?profile?.fuelTanks:null
+  const count=imported?.length||Number(c.tankMode)||null
+  return {count,source:imported?'Loggbok':'Manual',tanks:[1,2].slice(0,count||2).map(i=>{
+    const tank=imported?.[i-1]
+    return {name:tank?.name||c['tank'+i+'Name']?.trim()||'',
+      capacityLitres:tank?.capacityLitres||c['tank'+i+'Litres']||null}
+  })}
+}

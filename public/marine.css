@@ -135,3 +135,59 @@ main{touch-action:pan-y pinch-zoom}
 #windDirection,#windStatus,#windDiagram small{color:var(--muted);font-size:.85em}
 .wind-controls{display:flex;gap:.7em;align-items:center}
 .wind-controls input{min-width:0;flex:1}
+.wind-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5em;margin-block:.6em}
+.wind-heading button[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+#windHeadingControl{width:100%;align-items:center;gap:.75em}
+#windHeadingControl:not([hidden]){display:flex}
+#windHeadingControl input{flex:1;min-width:0}
+#windRain{color:var(--blue)}
+#windDiagram svg{width:min(100%,480px);max-height:420px;margin:auto}
+.wind-core{grid-template-columns:minmax(0,2fr) minmax(8em,1fr)}
+.nowRain:not([hidden]){display:inline-flex;align-items:center;gap:.35em;color:var(--muted);font-size:.78rem;font-weight:500}
+.nowRain svg{width:1em;height:1em;color:var(--blue)}
+#dockRain:not([hidden]){margin-inline-start:.7em}
+.windBrief:not([hidden]){display:inline-block;margin-inline-start:.45em;color:var(--muted);font-weight:550;font-size:.85em;font-variant-numeric:tabular-nums}
+@media(max-width:650px){
+ .wind-core{grid-template-columns:minmax(0,1fr)}
+ .wind-core>div:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:.2em .8em}
+ #windDiagram svg{max-height:340px}
+}
+#rainForecast{margin:.9em 0 .45em;font-variant-numeric:tabular-nums}
+.rainHeading{display:flex;justify-content:space-between;font-size:.85em;color:var(--muted)}
+#rainBars{display:flex;gap:2px;height:44px;margin-top:.45em;border-bottom:1px solid var(--line)}
+#rainBars span{flex:1;display:flex;align-items:end;border-radius:3px 3px 0 0}
+#rainBars .selected{background:var(--line);outline:1px solid var(--blue)}
+#rainBars i{width:100%;height:0;background:var(--sea,#579de6);border-radius:3px 3px 0 0}
+#rainBars .selected i{background:var(--blue)}
+#rainBars .missing{border-bottom:2px dotted var(--muted)}
+#rainHours{position:relative;height:1.4em;color:var(--muted);font-size:.75em}
+#rainHours span{position:absolute;transform:translateX(-50%)}
+
+/* Charge at departure and the change during this trip */
+.overview-soc{--charge:#44d89c;--added:#61b4ff}
+.day .overview-soc{--charge:#10825a;--added:#175eb8}
+#readout .overview-soc .soc-reading b{color:var(--ink);font-weight:650;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+#readout .overview-soc b small{color:inherit;font-size:.68em;font-weight:550;letter-spacing:0}
+#readout .soc-gain b small{color:var(--added)}
+#readout .soc-loss b small{color:var(--gold)}
+#readout .overview-soc .soc-battery{border:1px solid var(--muted);background:var(--bg);padding:2px;border-radius:5px;margin-right:4px}
+#readout .soc-battery::after{width:4px;left:calc(100% + 1px)}
+#readout .soc-battery .soc-base{background:var(--charge);border-radius:2px}
+#readout .soc-battery .soc-delta{background:var(--added);box-shadow:inset 2px 0 var(--bg);border-radius:0 2px 2px 0}
+#readout .soc-battery .soc-delta.loss{background:repeating-linear-gradient(120deg,var(--gold) 0 3px,var(--bg) 3px 5px)}
+@media(min-width:561px){
+ #panel.one #readout .overview-soc{justify-items:center;gap:.25em}
+ #panel.one #readout .soc-reading{grid-template-columns:1fr;justify-items:center;gap:.2em}
+ #panel.one #readout .soc-battery{width:min(90%,12em);height:1em}
+ #panel.one #readout .soc-reading b{font-size:1.2em}
+}
+#panel #readout .tank{min-width:0}
+#panel #readout .tank span{overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}
+#panel #readout .tank b{white-space:normal}
+#panel #readout .tank small{font-size:.75em;white-space:nowrap}
+@media(min-width:1051px){
+ #panel.one.one-tank #readout{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(145px,1.3fr) minmax(160px,1.45fr)}
+}
+@media(max-width:560px){
+ #panel.one.one-tank #readout .tank{grid-column:1/-1}
+}

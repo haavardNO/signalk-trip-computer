@@ -57,6 +57,14 @@ function parseProfile(p,c) {
     profile[i?'loadRating2':'loadRating']=rated?m.maxLPH:(i?c.loadRating2:c.loadRating)
     profile[i?'secondMaxLPH':'maxLPH']=Number.isFinite(m.maxLPH)&&m.maxLPH>=0.1&&m.maxLPH<=100000?m.maxLPH:fuel
   })
+  // Optional metadata only. Sensor paths always stay local.
+  const tanks=p.fuelTanks
+  if(Array.isArray(tanks)&&[1,2].includes(tanks.length)){
+    const sorted=(tanks.length===1?['single']:['port','starboard']).map(pos=>tanks.find(t=>t?.position===pos))
+    if(sorted.every(t=>clean(t?.id))&&new Set(sorted.map(t=>clean(t.id))).size===sorted.length)
+      profile.fuelTanks=sorted.map(t=>({id:clean(t.id),position:t.position,name:clean(t.name).slice(0,24),
+        capacityLitres:Number.isFinite(t.capacityLitres)&&t.capacityLitres>0&&t.capacityLitres<=1000000?t.capacityLitres:null}))
+  }
   return profile
 }
 function syncProfile(app,computer,manual,notify) {

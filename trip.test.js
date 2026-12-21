@@ -1046,3 +1046,52 @@ test('Dock wind forecast uses rounded GPS, filters the next day and reuses cache
   await weather(position,t+90)
   assert.equal(calls,1)
 })
+
+test('MET nowcast keeps current rain separate from future intensity and handles unavailable radar',async()=>{
+  const t=36000
+  const response=coverage=>({ok:true,headers:{get:()=>null},json:async()=>({properties:{
+    meta:{radar_coverage:coverage},
+    timeseries:[[-300,0],[0,1.2],[300,2],[7200,4]].map(([offset,rate])=>({
+      time:new Date((t+offset)*1000).toISOString(),data:{instant:{details:{precipitation_rate:rate}}}
+    }))
+  }})})
+  const position={latitude:58.2008,longitude:8.281}
+  const weather=require('./weather')
+  const nowcast=weather(async url=>{
+    assert.match(url,/nowcast\/2.0\/complete\?lat=58.201&lon=8.281$/)
+    return response('ok')
+  },'nowcast')
+  const result=await nowcast(position,t)
+  assert.equal(result.rate,1.2)
+  assert.deepEqual(result.rows.map(row=>row.rate),[0,1.2,2])
+  const offline=weather(async()=>response('no coverage'),'nowcast')
+  assert.equal((await offline(position,t)).status,'unavailable')
+})
+
+test('Loggbok fuel tanks use physical position, manual overrides and safe fallback',()=>{
+  const {parseProfile}=require('./loggbok'),{fuelSettings}=require('./telemetry')
+  const c={tankMode:'Auto',tank1Litres:200}
+  const parse=fuelTanks=>parseProfile({boatId:'test',version:1,engines:[],fuelTanks},c)
+  const single={id:'t1',position:'single',name:'Diesel',capacityLitres:400}
+  const profile=parse([single])
+  assert.equal(fuelSettings(c,profile).count,1)
+  assert.equal(fuelSettings(c,profile).tanks[0].capacityLitres,400)
+  const pair=parse([{id:'t2',position:'starboard',name:'SB'},{...single,position:'port',name:'BB'}])
+  assert.deepEqual(fuelSettings(c,pair).tanks.map(t=>t.name),['BB','SB'])
+  assert.equal(fuelSettings({...c,tankMode:'1'},pair).tanks[0].capacityLitres,200)
+  for(const invalid of [undefined,[],[single,single],[{...single,position:'port'}]])
+    assert.equal(fuelSettings(c,parse(invalid)).count,null)
+})
+test('Single diesel sensor preserves empty, stale and invalid readings',()=>{
+  const path='tanks.fuel.0.currentLevel'
+  const source=new (require('./telemetry'))({tankMode:'1',tank1Path:path})
+  const read=t=>source.read(t,{c:{},read:()=>null},{})
+  assert.ok(!source.keys.has('tanks.fuel.stb.currentLevel'))
+  source.input(path,0,1)
+  assert.equal(read(1).bb,0)
+  source.input(path,.8,2)
+  assert.equal(read(2).bb,.8)
+  assert.equal(read(63).bb,null)
+  source.input(path,1.5,64)
+  assert.equal(read(64).bb,null)
+})

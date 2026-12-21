@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -2 80 212"><defs>
+<linearGradient id="ivory"><stop stop-color="#928f8a"/><stop offset=".07" stop-color="#fffdf2"/><stop offset=".68" stop-color="#f5efdf"/><stop offset=".94" stop-color="#e3dacc"/><stop offset="1" stop-color="#8a8986"/></linearGradient>
+<linearGradient id="pane" x2=".45" y2="1"><stop stop-color="#112940"/><stop offset=".42" stop-color="#537591"/><stop offset=".48" stop-color="#91acbd"/><stop offset=".50" stop-color="#51708a"/><stop offset="1" stop-color="#102237"/></linearGradient>
+<pattern id="teak" width="3" height="5" patternUnits="userSpaceOnUse"><rect width="3" height="5" fill="#b77b49"/><path d="M0 0v5" stroke="#6a3921" stroke-width=".8"/></pattern>
+</defs><g stroke="#928a7e" stroke-width=".55" fill="url(#ivory)" stroke-linejoin="round">
+<path d="M-32 174H32V199Q32 207 24 207H-24Q-32 207 -32 199Z"/>
+<rect x="-30" y="184" width="60" height="21" rx="6" fill="url(#teak)"/>
+<path d="M0 9Q-34 34 -35 97L-33 181Q-32 190 -25 190H25Q32 190 33 181L35 97Q34 34 0 9Z" stroke="#b9ccda" stroke-width="1.3"/>
+<path d="M-4 21L-3 0H3L4 21Z"/><path d="M0 3V16" stroke="#9a7049" stroke-width="3"/>
+<path d="M-24 84Q-20 44 0 33Q20 44 24 84Z"/>
+<rect x="-8" y="47" width="16" height="13" rx="2" fill="url(#pane)"/>
+<path d="M-29 143L-28 81Q0 64 28 81L29 143Z" fill="#0a1c31"/>
+<path d="M-26 96L-26 82Q0 68 26 82V96Z" fill="url(#pane)"/>
+<path d="M-10 76V90M10 76V90" stroke="#142232" stroke-width="1.6"/>
+<path d="M-26 136L-28 172Q0 178 28 172L26 136Z" fill="#12223a"/>
+<g transform="scale(-1 1)">
+<path d="M4 14Q34 37 33 100L31 173" fill="none" stroke="#957d66" stroke-width="2"/>
+<path d="M4 13Q34 36 34 100L32 172" fill="none" stroke="#e6ebf1" stroke-width="1"/>
+<path d="M7 150H23L24 169H7Z" fill="url(#pane)" stroke="#596477"/>
+<rect x="17" y="175" width="11" height="6" rx="1" fill="url(#teak)"/></g><g transform="scale(1 1)">
+<path d="M4 14Q34 37 33 100L31 173" fill="none" stroke="#957d66" stroke-width="2"/>
+<path d="M4 13Q34 36 34 100L32 172" fill="none" stroke="#e6ebf1" stroke-width="1"/>
+<path d="M7 150H23L24 169H7Z" fill="url(#pane)" stroke="#596477"/>
+<rect x="17" y="175" width="11" height="6" rx="1" fill="url(#teak)"/></g>
+<rect x="-4" y="150" width="8" height="19" rx="1.5" fill="url(#pane)"/>
+<rect x="-26" y="182" width="52" height="6" rx="2" fill="url(#teak)"/>
+<path d="M-27 142L-25 89Q0 78 25 89L27 142Q0 148 -27 142Z"/>
+<rect x="-20" y="91" width="40" height="23" rx="5" fill="#c8c3bb"/>
+<rect x="-18" y="93" width="36" height="19" rx="4" fill="url(#pane)"/>
+<path d="M-21 119V138M21 119V138" stroke="#adb2b8" stroke-width="1.5"/>
+<rect x="-11" y="116" width="22" height="10" rx="4"/>
+<rect x="-6" y="127" width="12" height="9" rx="3"/>
+<path d="M-2 131H2M0 131V140" stroke="#636f7a" stroke-width="1.2"/>
+<rect x="9" y="129" width="9" height="9" rx="1" fill="#142c41"/>
+</g></svg>

@@ -482,6 +482,9 @@ function render() {
     $('warning').hidden=true
     $('state').textContent=dockError?tr('Disconnected','Frakoblet'):demo?tr('Simulated','Simulert'):'Dock'
     $('state').className=dockError?'idle':''
+    $('engines').hidden=true
+    $('mini').hidden=true
+    $('weatherTitle').textContent=tr('Weather forecast','Værvarsel')
     drawDock()
     return
   }
@@ -722,6 +725,8 @@ const data=[
   return {speed,angle,current,load:[46,17,0][scenario],volt:v.at(-1),depth:d.at(-1),rows:v.map((x,i)=>[9*i-90,x,d[i]])}
 }
 function drawDock(){
+  if(Date.now()-windUpdated>300000)refreshWind(true)
+  if(Date.now()-rainUpdated>=60000)refreshRain()
   const host=$('fdock'),q=s=>host.querySelector(s),out=k=>q('[data-out="'+k+'"]')
   const d=demo?dockDemo():dockData||{rows:[]}
   q('.fd-set').hidden=!demo
@@ -779,20 +784,48 @@ const line=(x,y,x2,y2,c,w=1)=>'<path d="M'+x+' '+y+'L'+x2+' '+y2+'" stroke="'+c+
 }
 
 const windPanel=$('dockWind')
+let manualWindHeading=null
 let windFrames=[],windFrame=0,windPlaying=false,windRequest=0,windUpdated=0
 function drawWind(){
   const frame=windFrames[windFrame]
-  const heading=demo?35:dockData?.heading
+  const compass=demo?35:dockData?.heading
+  const heading=manualWindHeading??compass
   const hasHeading=Number.isFinite(heading)
   const from=frame?((frame.from-(hasHeading?heading:0)+540)%360)-180:0
   const side=Math.abs(from)<22.5?tr('ahead','forfra'):Math.abs(from)>157.5?tr('astern','akterfra'):
     from>0?tr('from starboard','fra styrbord'):tr('from port','fra babord')
-  const headingLabel=hasHeading?tr('Bow up','Baug opp'):tr('North up','Nord opp')
-  $('windDiagram').innerHTML=`<svg viewBox="0 0 150 150" role="img" aria-label="${headingLabel}">
-    <circle cx="75" cy="75" r="55" fill="none" stroke="var(--line)"/>
-    ${hasHeading?'<path d="M75 45 Q99 60 92 106 Q75 113 58 106 Q51 60 75 45Z" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>':'<text x="75" y="17" text-anchor="middle" fill="var(--ink)">N</text>'}
-    ${frame?`<path d="M75 22V43M70 38L75 43L80 38" transform="rotate(${from} 75 75)" fill="none" stroke="var(--blue)" stroke-width="3"/>`:''}
-  </svg><small>${headingLabel}</small>`
+  const points=no?['N','NØ','Ø','SØ','S','SV','V','NV']:['N','NE','E','SE','S','SW','W','NW']
+  const headingText=hasHeading?points[Math.round(heading/45)%8]+' '+Math.round(heading)%360+'°':''
+  const label=hasHeading?tr('Bow','Baug')+' · '+headingText:tr('North up','Nord opp')
+  const profile={...data?.profile,...dockProfile}
+  const model=String(profile.boatModel||'')
+  const art=/nord\s*west/i.test(model)||/^nord\s*west$/i.test(profile.logo)?
+    'nordwest-exterior.svg':/baltic|fomle/i.test(model+' '+profile.boatName)||profile.logo==='Scand'||demo?
+    'fomle-exterior.svg':null
+  const boat=!hasHeading?'':art?
+    '<image href="./'+art+'" x="117" y="15" width="106" height="280"/>':
+    '<path d="M170 27Q218 69 209 264Q170 291 131 264Q122 69 170 27Z" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>'
+  const wind=frame?[-92,-62,-31,0,31,62,92].map((x,i)=>{
+    const start=-125+(i%3)*9
+    return '<path d="M'+x+' '+start+'v'+(i===3?79:45+Math.min(36,frame.speed*3))+'" opacity="'+(i===3?1:.45+i%2*.15)+'" marker-end="url(#windArrow)"/>'
+  }).join(''):''
+  $('windDiagram').innerHTML=`<svg viewBox="0 0 340 310" role="img" aria-label="${label}">
+    <defs><marker id="windArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="var(--blue)"/></marker></defs>
+    <circle cx="170" cy="155" r="132" fill="var(--inner)" stroke="var(--line)"/>
+    <circle cx="170" cy="155" r="102" fill="none" stroke="var(--line)" stroke-dasharray="3 6"/>
+    ${boat}
+    <g transform="translate(170 155) rotate(${from})" fill="none" stroke="var(--blue)" stroke-width="2">${wind}</g>
+  </svg><small>${label}</small>`
+  $('windAuto').setAttribute('aria-pressed',manualWindHeading==null)
+  $('windManual').setAttribute('aria-pressed',manualWindHeading!=null)
+  $('windHeadingControl').hidden=manualWindHeading==null
+  $('windHeading').value=manualWindHeading??0
+  $('windHeadingValue').textContent=(manualWindHeading==null?tr('Compass','Kompass'):tr('Planned bow','Planlagt baug'))+' · '+(headingText||'—')
+  if(!$('rainForecast').hidden){
+    $('rainTitle').textContent=tr('Hourly precipitation','Nedbør per time')
+    $('windRain').textContent=Number.isFinite(frame?.rain)?fmt(frame.rain)+' mm':'—'
+    Array.from($('rainBars').children).forEach((bar,i)=>bar.classList.toggle('selected',i===windFrame))
+  }
   $('windTime').textContent=frame?new Date(frame.at*1000).toLocaleString(no?'nb-NO':undefined,{weekday:'short',hour:'2-digit',minute:'2-digit'}):''
   $('windValue').textContent=frame?fmt(frame.speed)+' m/s'+(Number.isFinite(frame.gust)?' · '+tr('gusts','kast')+' '+fmt(frame.gust)+' m/s':''):''
   $('windDirection').textContent=frame?(hasHeading?side+' · ':'')+Math.round(frame.from)%360+'° '+tr('true','sann'):''
@@ -802,7 +835,28 @@ function drawWind(){
   $('windSeek').value=windFrame
   $('windSeek').disabled=windFrames.length<2
 }
-async function refreshWind(){
+function buildRainForecast(){
+  const max=Math.max(0,...windFrames.map(frame=>frame.rain||0))
+  $('rainForecast').hidden=max<=0
+  $('rainBars').replaceChildren()
+  $('rainHours').replaceChildren()
+  if(max<=0)return
+  windFrames.forEach((frame,i)=>{
+    const bar=document.createElement('span')
+    const amount=document.createElement('i')
+    if(!Number.isFinite(frame.rain))bar.className='missing'
+    else if(frame.rain>0)amount.style.height=Math.max(4,100*frame.rain/max)+'%'
+    bar.append(amount)
+    $('rainBars').append(bar)
+    if(i%6===0||i===windFrames.length-1){
+      const hour=document.createElement('span')
+      hour.textContent=String(new Date(frame.at*1000).getHours()).padStart(2,'0')
+      hour.style.left=(i+.5)*100/windFrames.length+'%'
+      $('rainHours').append(hour)
+    }
+  })
+}
+async function refreshWind(keepSelection=false){
   const request=++windRequest
   windUpdated=Date.now()
   $('windStatus').textContent=tr('Loading forecast…','Henter vindvarsel …')
@@ -810,30 +864,80 @@ async function refreshWind(){
   try{
     if(demo){
       const start=Math.floor(Date.now()/3600000)*3600
-      result={status:'ok',rows:Array.from({length:25},(_,i)=>({at:start+i*3600,from:(35+i*11)%360,speed:5+i/4,gust:8+i/3}))}
+      result={status:'ok',rows:Array.from({length:25},(_,i)=>({at:start+i*3600,from:(35+i*11)%360,speed:5+i/4,gust:8+i/3,rain:i<5?1.4-i/4:i>=13&&i<=19?2.4-Math.abs(i-16)*.65:0}))}
     }else{
       const response=await fetch(api+'dock-weather',{cache:'no-store',signal:AbortSignal.timeout(10000)})
       if(!response.ok)throw Error()
       result=await response.json()
     }
   }catch{result={status:'unavailable'}}
-  if(request!==windRequest||!windPanel.open)return
+  if(request!==windRequest)return
+  const previousTime=windFrames[windFrame]?.at
   windFrames=result.rows||[]
-  windFrame=0
-  windPlaying=windFrames.length>1
+  buildRainForecast()
+  const previousIndex=keepSelection?windFrames.findIndex(frame=>frame.at===previousTime):-1
+  windFrame=Math.max(0,previousIndex)
+  windPlaying=windPanel.open&&windFrames.length>1&&(!keepSelection||windPlaying)
   $('windStatus').textContent=result.status==='ok'?(demo?'Simulert · DEMO':tr('Forecast from MET Norway','Varsel fra Meteorologisk institutt')):
-    result.status==='position'?tr('Waiting for fresh GPS','Venter på fersk GPS-posisjon'):tr('Forecast unavailable','Vindvarsel utilgjengelig')
-  drawWind()
+    result.status==='position'?tr('Waiting for fresh GPS','Venter på fersk GPS-posisjon'):tr('Forecast unavailable','Værvarsel utilgjengelig')
+  drawWindBrief()
+  if(windPanel.open)drawWind()
 }
 windPanel.addEventListener('toggle',()=>{
-  if(windPanel.open)refreshWind()
-  else {windRequest++;windPlaying=false}
+  if(windPanel.open){
+    windFrame=0
+    windPlaying=windFrames.length>1
+    if(Date.now()-windUpdated>300000)refreshWind()
+    else drawWind()
+  }else windPlaying=false
 })
+$('windManual').onclick=()=>{
+  if(manualWindHeading==null)manualWindHeading=(Math.round((demo?35:dockData?.heading)??0)+360)%360
+  drawWind()
+}
+$('windAuto').onclick=()=>{manualWindHeading=null;drawWind()}
+$('windHeading').oninput=event=>{manualWindHeading=Number(event.target.value);drawWind()}
 $('windPlay').onclick=()=>{windPlaying=!windPlaying;drawWind()}
 $('windSeek').oninput=event=>{windPlaying=false;windFrame=Number(event.target.value);drawWind()}
 setInterval(()=>{
-  if(!docking||!windPanel.open)return
-  if(Date.now()-windUpdated>300000){refreshWind();return}
+  if(!docking)return
+  drawWindBrief()
+  if(!windPanel.open)return
   if(windPlaying&&windFrames.length)windFrame=(windFrame+1)%windFrames.length
   drawWind()
 },1000)
+
+function drawWindBrief(){
+  const brief=$('dockWindBrief')
+  const now=Date.now()/1000
+  const current=windFrames.filter(frame=>frame.at<=now).at(-1)
+  brief.hidden=!current||now-current.at>=3600
+  if(brief.hidden){brief.textContent='';return}
+  const directions=no?['nord','nordøst','øst','sørøst','sør','sørvest','vest','nordvest']:
+    ['north','northeast','east','southeast','south','southwest','west','northwest']
+  const gust=Number.isFinite(current.gust)?'/'+fmt(current.gust,0):''
+  brief.textContent=fmt(current.speed,0)+gust+' m/s · '+directions[Math.round(current.from/45)%8]
+  brief.title=tr('Wind / gusts, direction from','Middelvind / kast, retning fra')
+}
+
+const rainDrop='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3C9 8 6 11 6 15a6 6 0 0012 0c0-4-3-7-6-12Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
+let rainUpdated=0
+async function refreshRain(){
+  rainUpdated=Date.now()
+  let result
+  try{
+    if(demo){
+      result={status:'ok',rate:1.2}
+    }else{
+      const response=await fetch(api+'rain-now',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+      if(!response.ok)throw Error()
+      result=await response.json()
+    }
+  }catch{result={status:'unavailable'}}
+  const dock=$('dockRain')
+  const raining=result.status==='ok'&&Number.isFinite(result.rate)&&result.rate>0
+  const value=fmt(result.rate)+(no?' mm/t':' mm/h')
+  const card=rainDrop+'<span>'+tr('Precipitation now','Nedbør nå')+' · '+value+'</span>'
+  dock.hidden=!raining
+  dock.innerHTML=raining?card:''
+}
