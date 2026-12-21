@@ -982,3 +982,67 @@ test('Delayed buddy fixes compare simultaneous positions and unwrap north',()=>{
   assert.equal(Math.round(c.rate),40)
   assert.equal(r.read(41).boats[0].rate,undefined)
 })
+
+test('Engine load prefers fresh measurement and estimates each running engine from its own rating',()=>{
+  const c=new Computer({twin:true,loadRating:65,loadRating2:50,timeout:5})
+  c.input(0,{rpm:51,rpm2:51,fuel:46.8/3600000,fuel2:55/3600000,load:-.01})
+  assert.ok(Math.abs(c.read('load',0)-.72)<1e-9)
+  assert.equal(c.read('load2',0),1)
+  c.input(1,{load:.55,legacyLoad:.61})
+  assert.equal(c.read('load',1),.55)
+  c.input(2,{load:-.01})
+  assert.equal(c.read('load',2),.61)
+  assert.equal(c.loadReading('',2).estimated,false)
+  c.input(7,{rpm:51,fuel:46.8/3600000,rpm2:0,fuel2:1/3600000})
+  assert.equal(c.loadReading('',7).estimated,true)
+  assert.equal(c.read('load2',7),null)
+  c.c.loadRating=null
+  assert.equal(c.read('load',7),null)
+})
+
+test('Buddy exposes fresh RPM and heading while retaining up to two minutes of paired fixes',()=>{
+  const r=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const peer=r.targets.get('other')
+  for(let t=0;t<=130;t+=10){
+    r.input(r.own,'navigation.headingTrue',Math.PI,t)
+    r.input(r.own,'navigation.position',point(0),t)
+    r.input(peer,'navigation.position',point(25+t),t)
+    r.read(t)
+  }
+  r.input(peer,'propulsion.starboard.revolutions',40,130)
+  const data=r.read(130)
+  assert.equal(data.heading,180)
+  assert.deepEqual(data.boats[0].rpm,[{id:'starboard',value:2400}])
+  assert.equal(data.boats[0].rangeHistory[0][0],-120)
+  assert.equal(r.read(191).boats[0].rpm.length,0)
+})
+
+test('Trip retains the provenance of average and peak engine load after saving',()=>{
+  let c=new Computer({loadRating:65})
+  c.input(0,{rpm:51,fuel:46.8/3600000})
+  c.command(0,'start')
+  c.input(2,{load:.55})
+  c.command(4,'stop')
+  c=new Computer({},JSON.parse(JSON.stringify(c.save())))
+  const motor=c.dashboard(5,true).engines.port
+  assert.equal(motor.averageLoadEstimated,true)
+  assert.equal(motor.peakLoadEstimated,true)
+  assert.equal(Math.round(motor.peakLoadPercent),72)
+})
+
+test('Dock wind forecast uses rounded GPS, filters the next day and reuses cached data',async()=>{
+  const t=36000
+  let calls=0
+  const weather=require('./weather')(async url=>{
+    calls++
+    assert.match(url,/lat=58.20&lon=8.28$/)
+    return {ok:true,headers:{get:()=>null},json:async()=>({properties:{timeseries:
+      [-1,0,1,24,25].map(h=>({time:new Date((t+h*3600)*1000).toISOString(),
+        data:{instant:{details:{wind_from_direction:90,wind_speed:5}}}}))}})}
+  })
+  assert.equal((await weather(null,t)).status,'position')
+  const position={latitude:58.2008,longitude:8.281}
+  assert.deepEqual((await weather(position,t)).rows.map(row=>row.at),[t,t+3600,t+86400])
+  await weather(position,t+90)
+  assert.equal(calls,1)
+})

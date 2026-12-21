@@ -24,7 +24,7 @@
 <section id="radarPage" hidden></section>
 <section id="energy" hidden></section>
 <section id="fdock" hidden><div class="fd-dock">
-<div class="fd-instruments"><div class="fd-dial"><div id="dockInstrument"></div><button type="button" id="dockArc"></button></div></div>
+<div class="fd-instruments"><div class="fd-dial"><div id="dockInstrument"></div><button type="button" id="dockArc"></button><div id="dockMotorLoads" hidden></div></div></div>
 <div class="fd-part fd-line">
 <div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="#48e4ea" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M14 2L4 14H11L10 22L20 9H13Z"/></svg><div><div class="fd-label">DC-strøm</div><div class="fd-sub" data-out="charge"></div></div></div>
 <div class="fd-value" style="color:var(--aqua)"><span data-out="current"></span> <span class="fd-unit">A</span></div>
@@ -38,7 +38,16 @@
 <svg viewBox="0 0 370 87" id="fd-depth" role="img"></svg>
 </div>
 </div>
-<div class="fd-set" hidden role="group" aria-label="Simulert manøver"><button>Inn mot kai</button><button>Finmanøver</button><button>Fortøyd</button></div></section>
+<div class="fd-set" hidden role="group" aria-label="Simulert manøver"><button>Inn mot kai</button><button>Finmanøver</button><button>Fortøyd</button></div><details id="dockWind" class="dock-wind">
+<summary>Vindvarsel · MET</summary>
+<div class="wind-core">
+<div id="windDiagram"></div>
+<div><strong id="windTime"></strong><p id="windValue"></p><p id="windDirection"></p></div>
+</div>
+<div class="wind-controls"><button type="button" id="windPlay"></button><input id="windSeek" type="range" min="0" max="0" value="0" aria-label="Varseltid"></div>
+<p id="windStatus"></p>
+</details>
+</section>
 <section id="distribution" hidden>
 <div class="chartbar"><h2 id="charttitle"></h2><nav><button id="timeline"></button><button id="histogram"></button><button id="buddy">Buddy</button></nav><button id="period"></button><button id="units"></button></div>
 <div id="charts"></div><p id="explanation"></p>

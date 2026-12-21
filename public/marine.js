@@ -148,7 +148,7 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  const slot=sog?slots.bottom:slots.diesel
  if(sub&&!['auto','angle','average'].includes(slot)){
    const [n,limit,c,label,u,precision]=metricSlot(d,slot)
-   svg+=txt(232,label,10,muted)+txt(252,fmt(n,precision)+u,15,c)+curve(140,220,'var(--line)',6)
+   svg+=txt(232,label,10,muted)+txt(252,(slot==='load'&&d.loadEstimated&&n!=null?'≈ ':'')+fmt(n,precision)+u,15,c)+curve(140,220,'var(--line)',6)
    if(n!=null)svg+=curve(220-80*Math.min(1,n/limit),220,c,6)
  }else if(sub&&sog){
    const arc=dockArc(d,dockSelection(data.profile,prefs),slot==='angle'?'angle':overviewArc.mode,tr,fmt)
@@ -163,7 +163,7 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
    for(const [x,a,b,key] of [[15,-114,-61,slots.left],[285,61,114,slots.right]]){
      const [n,limit,c,label,u,precision]=metricSlot(d,key)
      const len=(b-a)*Math.max(0,Math.min(1,(n??0)/limit))
-     svg+=curve(a,b,'var(--line)',9,155)+curve(x===15?a:b-len,x===15?a+len:b,c,9,155)+txt(237,label,10,muted,x)+txt(253,fmt(n,precision)+u,12,c,x)
+     svg+=curve(a,b,'var(--line)',9,155)+curve(x===15?a:b-len,x===15?a+len:b,c,9,155)+txt(237,label,10,muted,x)+txt(253,(key==='load'&&d.loadEstimated&&n!=null?'≈ ':'')+fmt(n,precision)+u,12,c,x)
    }
  }
  return '<svg text-anchor="middle" viewBox="'+(single?'-22 4 344 ':'0 4 300 ')+(sub?284:single?258:237)+'">'+svg+'</svg>'
@@ -204,13 +204,23 @@ function marineGauges(r,unit){
    arc.onclick=e=>{e.stopPropagation();overviewArc.mode=overviewArc.mode==='angle'?'load':'angle';render()}
  }
 }
-function marineReadout(level,change){
+function marineReadout(level,change,start,latest){
  const el=$('readout').querySelector('.overview-soc')
  el.tabIndex=0
  el.setAttribute('role','button')
  el.querySelector('.soc-change')?.remove()
  function switchSoc(){
    el.firstElementChild.textContent=showChange?tr('SOC change','SOC på tur'):'SOC ⇄'
+   const hasChange=showChange&&[change,start,latest].every(Number.isFinite)
+   const base=el.querySelector('.soc-base'), delta=el.querySelector('.soc-delta')
+   const clamp=v=>Math.max(0,Math.min(100,v))
+   base.style.width=(hasChange?clamp(Math.min(start,latest)):clamp(level??0))+'%'
+   delta.hidden=!hasChange||change===0
+   delta.style.width=(hasChange?Math.abs(clamp(latest)-clamp(start)):0)+'%'
+   delta.classList.toggle('loss',change<0)
+   el.setAttribute('aria-label',hasChange?
+     tr('Battery','Batteri')+' '+fmt(start,1)+' % → '+fmt(latest,1)+' %, '+(change>0?'+':'')+fmt(change)+' pp':
+     tr('Battery SOC','Batterinivå')+' '+fmt(level,0)+' %')
    el.querySelector('b').textContent=showChange?(change>0?'+':'')+fmt(change)+' pp':fmt(level,0)+' %'
  }
  switchSoc()

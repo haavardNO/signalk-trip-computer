@@ -50,6 +50,7 @@ function sharedProfile(c) {
   }
 }
 module.exports=app=>{
+  const windForecast=require('./weather')()
   let radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
@@ -94,6 +95,8 @@ module.exports=app=>{
     const opt=Object.fromEntries(Object.entries(properties).map(([k,p])=>[k,options[k]??p.default]))
     if(options.engineCount==null && options.twin===true) opt.engineCount=2
     if(!properties.engineCount.enum.includes(opt.engineCount)) throw Error('Select one or two engines')
+    opt.loadRating=options.maxLPH??null
+    opt.loadRating2=options.secondMaxLPH||opt.loadRating
     opt.twin=opt.engineCount===2
     for(const [k,p] of Object.entries(properties)) {
       if(p.type==='integer') continue
@@ -135,6 +138,7 @@ module.exports=app=>{
     telemetry=new (require('./telemetry'))(opt)
     dock=new (require('./dock'))({...opt,dockBattery:opt.dockBattery||opt.battery||'fomleMonitor'})
     paths.set('navigation.courseOverGroundTrue',null)
+    paths.set('navigation.headingTrue',null)
     const dir=app.getDataDirPath()
     fs.mkdirSync(dir,{recursive:true})
     const mode=opt.twin?'.'+opt.engine+'.'+opt.secondEngine:''
@@ -161,12 +165,6 @@ module.exports=app=>{
               data[key]=value
               stamps[key]=stamp
             }
-          }
-          for(const suffix of ['','2']) {
-            const key='load'+suffix, legacy='legacyLoad'+suffix
-            if(!(key in data) && legacy in data && !(stamps[key]>=t-opt.timeout))
-              data[key]=data[legacy]
-            delete data[legacy]
           }
           if(Object.keys(data).length) update(data)
         }
@@ -232,12 +230,22 @@ module.exports=app=>{
         res.json(sharedProfile(current.c))
       })
     })
+    router.get('/dock-weather',async(req,res)=>{
+      if(!computer)return res.sendStatus(503)
+      const t=now()
+      const own=radar.own
+      const position=own.pos&&t-own.pos.at<=10?own.pos.value:null
+      return res.set('Cache-Control','no-store').json(await windForecast(position,t))
+    })
     router.get('/dock',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       const t=now(), twin=!!computer.c.twin
       const first=computer.read('load',t), second=twin?computer.read('load2',t):first
       const load=first==null||second==null?null:50*(first+second)
-      return res.set('Cache-Control','no-store').json({...dock.read(t),load,twin,profile:boatSettings()})
+      return res.set('Cache-Control','no-store').json({...dock.read(t),heading:radar.own.heading&&t-radar.own.heading.at<=10?radar.own.heading.value:null,load,twin,loadEstimated:computer.loadReading('',t)?.estimated||(twin&&computer.loadReading('2',t)?.estimated),motorLoads:(twin?['','2']:['']).map(suffix=>{
+        const sample=computer.loadReading(suffix,t)
+        return {percent:sample?100*sample.v:null,estimated:!!sample?.estimated}
+      }),profile:boatSettings()})
     })
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)

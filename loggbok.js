@@ -53,6 +53,8 @@ function parseProfile(p,c) {
     const rpm=i?c.secondMaxRPM||c.maxRPM:c.maxRPM
     const fuel=i?c.secondMaxLPH||c.maxLPH:c.maxLPH
     profile[i?'secondMaxRPM':'maxRPM']=Number.isFinite(m.maxRPM)&&m.maxRPM>c.rpm&&m.maxRPM<=12000?m.maxRPM:rpm
+    const rated=Number.isFinite(m.maxLPH)&&m.maxLPH>=0.1&&m.maxLPH<=100000
+    profile[i?'loadRating2':'loadRating']=rated?m.maxLPH:(i?c.loadRating2:c.loadRating)
     profile[i?'secondMaxLPH':'maxLPH']=Number.isFinite(m.maxLPH)&&m.maxLPH>=0.1&&m.maxLPH<=100000?m.maxLPH:fuel
   })
   return profile

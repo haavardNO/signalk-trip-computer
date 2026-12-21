@@ -47,7 +47,7 @@ function dockArc(d,{ips},mode,tr,fmt){
   const limit=load?100:Math.max(40,Math.ceil(Math.abs(value||0)/10)*10)
   const pos=Number.isFinite(value)?Math.max(0,Math.min(1,load?value/limit:(1+value/limit)/2)):null
   const color=load?'var(--blue)':value<0?'var(--red)':value>0?'var(--green)':'var(--ink)'
-  const number=pos==null?'—':fmt(Math.abs(value),0)
+  const number=pos==null?'—':(load&&d.loadEstimated?'≈ ':'')+fmt(Math.abs(value),0)
   const unit=pos==null?'':load?' %':'°'
   const side=pos==null||load||value===0?'':value<0?tr('port','babord'):tr('starboard','styrbord')
   const shortSide=side?(value<0?tr('P','BB'):tr('S','SB')):''

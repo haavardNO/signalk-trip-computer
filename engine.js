@@ -35,9 +35,9 @@ const validPoint = p => p && Number.isFinite(p.latitude) && Math.abs(p.latitude)
 const ratio = (n,d) => d>0 ? n/d : null
 function empty(t) {
   return {startTime:t,endTime:null,distance:0,fallbackDistance:0,runningTime:0,
-    fuelUsed:0,fuelTime:0,rpmSum:0,loadSum:0,loadTime:0,maximumSpeed:0}
+    fuelUsed:0,fuelTime:0,rpmSum:0,loadSum:0,loadTime:0,estimatedLoadTime:0,maximumSpeed:0}
 }
-const counters=['runningTime','rpmSum','loadTime','loadSum','fuelUsed','fuelTime']
+const counters=['runningTime','rpmSum','loadTime','estimatedLoadTime','loadSum','fuelUsed','fuelTime']
 // Seconds per band, accumulated with the same sensor validity windows as trip totals.
 const bands={load:[20,40,60,80],fuel:[5,10,15,20,30,50],rpm:[800,1200,1600,2000,2400,3000]}
 function record(stats,key,value,seconds) {
@@ -56,7 +56,11 @@ function trimBins(stats,base) {
 // buckets excludes warm-up peaks without losing short bursts between samples.
 function mergePeaks(target,source) {
   for(const [key,value] of Object.entries(source||{}))
-    if(value!=null) target[key]=Math.max(target[key]??0,value)
+    if(value!=null && !key.endsWith('Estimated') && (target[key]==null||value>target[key]||
+      (value===target[key]&&target[key+'Estimated']&&!source[key+'Estimated']))) {
+      target[key]=value
+      if(key==='load'||key==='load2')target[key+'Estimated']=!!source[key+'Estimated']
+    }
 }
 function snapshot(a) {
   const copy=structuredClone(a)
@@ -88,7 +92,17 @@ class Computer {
     this.blocked=saved.blocked || false
   }
   save() { return {binding:this.binding,trip:this.trip,last:this.last,hold:this.hold,blocked:this.blocked} }
+  loadReading(suffix,t) {
+    const candidates=['load','legacyLoad'].map(key=>this.s[key+suffix])
+    for(const sample of candidates)
+      if(sample && t-sample.t<=this.c.timeout) return {...sample,estimated:false}
+    const rpm=this.read('rpm'+suffix,t),fuel=this.read('fuel'+suffix,t)
+    const rating=suffix?this.c.loadRating2:this.c.loadRating
+    if(rpm==null||rpm*60<this.c.rpm||fuel==null||!(rating>0))return null
+    return {v:Math.min(1,fuel*3600000/rating),t:Math.min(this.s['rpm'+suffix].t,this.s['fuel'+suffix].t),estimated:true}
+  }
   read(key,t) {
+    if(key==='load'||key==='load2')return this.loadReading(key.slice(4),t)?.v??null
     const m=this.s[key]
     return m && t-m.t<=this.c.timeout ? m.v : null
   }
@@ -108,6 +122,8 @@ class Computer {
       Object.assign(peaks,{rpm2:read('rpm2'),load2:read('load2'),fuel2:read('fuel2')})
       if(peaks.fuel!=null && peaks.fuel2!=null) peaks.total=peaks.fuel+peaks.fuel2
     } else peaks.total=peaks.fuel
+    for(const suffix of this.c.twin?['','2']:[''])
+      peaks['load'+suffix+'Estimated']=!!this.loadReading(suffix,t)?.estimated
     if(this.trip) mergePeaks(a.peaks,peaks)
     else {
       mergePeaks(this.history.at(-1).peaks??={},peaks)
@@ -153,16 +169,17 @@ class Computer {
     }
     const integrate=(stats,suffix)=>{
       const rpm=this.read('rpm'+suffix,from)
-      const load=this.read('load'+suffix,from)
+      const load=this.loadReading(suffix,from)
       const fuel=this.read('fuel'+suffix,from)
       const dt=rpm*60>=this.c.rpm ? duration('rpm'+suffix) : 0
       record(stats,'rpm',rpm*60,dt)
       stats.runningTime+=dt
       stats.rpmSum+=dt*(rpm??0)
       if(load!=null) {
-        const seconds=Math.min(dt,duration('load'+suffix))
-        record(stats,'load',load*100,seconds)
-        stats.loadSum+=seconds*load
+        const seconds=Math.min(dt,Math.max(0,load.t+this.c.timeout-from))
+        record(stats,'load',load.v*100,seconds)
+        stats.loadSum+=seconds*load.v
+        if(load.estimated)stats.estimatedLoadTime=(stats.estimatedLoadTime??0)+seconds
         stats.loadTime+=seconds
       }
       if(fuel!=null) {
@@ -230,7 +247,7 @@ class Computer {
     const c=this.c
     for(const [key,v] of Object.entries(values)) {
       if(key==='pos') continue
-      const max={soc:1,speed:c.maxSpeed*knot,rpm:200,load:1,fuel:Infinity,rpm2:200,load2:1,fuel2:Infinity}[key]
+      const max={soc:1,speed:c.maxSpeed*knot,rpm:200,load:1,legacyLoad:1,legacyLoad2:1,fuel:Infinity,rpm2:200,load2:1,fuel2:Infinity}[key]
       if(Number.isFinite(v) && v>=0 && v<=max) this.s[key]={v,t}
       else delete this.s[key]
     }
@@ -301,7 +318,7 @@ class Computer {
         else for(const item of this.history) mergePeaks(a.peaks,item.peaks)
         a.maximumSpeed=a.peaks.speed??0
         for(const k of [...counters,'distance','fallbackDistance','speedTime','planingTime','rpmTime','idleTime'])
-          a[k]-=first.a[k]
+          a[k]=(a[k]??0)-(first.a[k]??0)
         a.ranges?.forEach((band,i)=>{
           for(const key of Object.keys(band)) band[key]-=first.a.ranges[i][key]
         })
@@ -309,7 +326,7 @@ class Computer {
         if(c.twin) {
           a.second ??= empty(first.t)
           trimBins(a.second,first.a.second)
-          for(const k of counters) a.second[k]-=first.a.second?.[k]??0
+          for(const k of counters) a.second[k]=(a.second[k]??0)-(first.a.second?.[k]??0)
           for(const k of ['anyRunning','bothFuel','bothFuelTime'])
             a[k]=(a[k]??0)-(first.a[k]??0)
         }
@@ -404,6 +421,7 @@ class Computer {
       const suffix=second?'2':''
       engine.peakRPM=scaled(trip?.peaks?.['rpm'+suffix],60)
       engine.peakLoadPercent=scaled(trip?.peaks?.['load'+suffix],100)
+      engine.peakLoadEstimated=!!trip?.peaks?.['load'+suffix+'Estimated']
       engine.peakLPH=scaled(trip?.peaks?.['fuel'+suffix],3600000)
     }
     report.bands=bands
@@ -419,6 +437,8 @@ class Computer {
     const read=key=>lastOnly?null:this.read(key,t)
     const stats=(obj,suffix)=>{
       const m=motorStats(obj,read('rpm'+suffix),read('load'+suffix),read('fuel'+suffix),tripTime)
+      m.loadEstimated=!lastOnly&&!!this.loadReading(suffix,t)?.estimated
+      m.averageLoadEstimated=(obj.estimatedLoadTime??0)>0
       m.currentFuelPerDistance=m.currentFuelRate!=null && currentSpeed>this.c.stop*knot ?
         m.currentFuelRate/currentSpeed:null
       m.averageFuelPerDistance=m.fuelUsed!=null?ratio(m.fuelUsed,a.distance):null

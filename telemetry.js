@@ -45,6 +45,7 @@ module.exports=class Telemetry {
     const read=k=>computer.read(k,t)
     const sum=k=>!computer.c.twin?read(k):read(k)==null||read(k+'2')==null?null:read(k)+read(k+'2')
     const load=sum('load'),fuel=sum('fuel')
+    d.loadEstimated=!!(computer.loadReading?.('',t)?.estimated||(computer.c.twin&&computer.loadReading?.('2',t)?.estimated))
     d.load=load==null?null:load*(computer.c.twin?50:100)
     d.speed=dock.speed
     d.rate=fuel==null?null:fuel*3600000

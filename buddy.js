@@ -58,7 +58,7 @@ class Radar{
     for(const {id,detected,name,model} of list){
       const key=vesselId(detected&&detected!=='manual'?detected:id)
       if(!/^[a-zA-Z0-9_:-]{1,128}$/.test(key)||key==='self'||key===vesselId(self)||(/^\d+$/.test(key))||this.targets.has(key))throw Error('Buddy Radar: enter a unique remote vessel ID')
-      this.targets.set(key,{id:key,name:String(name||'').trim().slice(0,64),model,history:[]})
+      this.targets.set(key,{id:key,name:String(name||'').trim().slice(0,64),model,history:[],rpm:new Map()})
     }
   }
   subscribe(app,unsubs,now){
@@ -68,7 +68,7 @@ class Radar{
         const name=app.getPath?.('vessels.'+key+'.name')
         target.name=typeof name==='string'?name:''
       }
-      app.subscriptionmanager.subscribe({context,sourcePolicy:'all',subscribe:['navigation.position','navigation.speedOverGround','navigation.courseOverGroundTrue','name'].map(path=>({path,policy:'instant'}))},
+      app.subscriptionmanager.subscribe({context,sourcePolicy:'all',subscribe:['navigation.position','navigation.speedOverGround','navigation.courseOverGroundTrue','propulsion.*.revolutions','name'].map(path=>({path,policy:'instant'}))},
         unsubs,e=>app.setPluginError(String(e)),delta=>{
           if(delta.context!==context)return
           for(const u of delta.updates||[]){
@@ -84,7 +84,13 @@ class Radar{
     }
   }
   input(target,path,v,at){
-    const field={'navigation.position':'pos','navigation.courseOverGroundTrue':'course','navigation.speedOverGround':'speed'}[path]
+    const engine=/^propulsion\.([a-zA-Z0-9_-]{1,64})\.revolutions$/.exec(path)?.[1]
+    if(engine&&target.rpm){
+      if((target.rpm.has(engine)||target.rpm.size<16)&&!(at<target.rpm.get(engine)?.at))
+        target.rpm.set(engine,{at,value:Number.isFinite(v)&&v>=0&&v<=200?v*60:null})
+      return
+    }
+    const field={'navigation.position':'pos','navigation.headingTrue':'heading','navigation.courseOverGroundTrue':'course','navigation.speedOverGround':'speed'}[path]
     if(!field||at<target[field]?.at)return
     const value=field==='pos'?(valid(v)?v:null):Number.isFinite(v)&&v>=0?(field==='speed'?v*3600/1852:v/rad%360):null
     target[field]={value,at}
@@ -112,21 +118,24 @@ class Radar{
     const ownCourse=ownSpeed>.5?fresh(this.own.course,10):null
     const boats=Array.from(this.targets.values(),b=>{
       const age=b.pos?Math.max(0,Math.round(t-b.pos.at)):null
-      const info={id:b.id,name:b.name||b.receivedName||b.id.replace(/^urn:mrn:imo:mmsi:/,''),model:b.model,age}
+      const h=b.history
+      while(h.length&&h[0].at<t-120)h.shift()
+      const rpm=Array.from(b.rpm,([id,sample])=>({id,value:fresh(sample,60)})).filter(x=>x.value!=null)
+      const info={rpm,rangeHistory:h.map(p=>[p.at-t,p.distance]),id:b.id,name:b.name||b.receivedName||b.id.replace(/^urn:mrn:imo:mmsi:/,''),model:b.model,age}
       const pos=fresh(b.pos,60)
-      if(!own||!pos){b.history=[];return info}
+      if(!own||!pos)return info
       const fix=relative(own,pos)
       const speed=fresh(b.speed,60)
       const course=speed>.5?fresh(b.course,60):null
       const elapsed=Math.max(0,t-b.pos.at)
       const estimate=course!=null&&elapsed>0&&Math.abs(b.speed.at-b.pos.at)<=5&&Math.abs(b.course.at-b.pos.at)<=5
       const predicted=estimate?relative(own,project(pos,speed,course,Math.min(30,elapsed))):fix
-      const h=b.history
-      while(h.length&&h[0].at<b.pos.at-60)h.shift()
       const paired=this.ownAt(b.pos.at)
       if(paired&&(!h.length||b.pos.at-h.at(-1).at>=2))h.push({at:b.pos.at,distance:relative(paired,pos).distance})
-      const span=h.length?h.at(-1).at-h[0].at:0
-      const change=span?h.at(-1).distance-h[0].distance:0
+      info.rangeHistory=h.map(p=>[p.at-t,p.distance])
+      const baseline=h.find(p=>p.at>=b.pos.at-60)
+      const span=baseline?h.at(-1).at-baseline.at:0
+      const change=span?h.at(-1).distance-baseline.distance:0
       const rate=span>=10&&t-h.at(-1).at<=30?change*60/span:null
       const trend=rate==null?null:Math.abs(change)<8?'steady':change<0?'closer':'away'
       const speedDiff=elapsed<=30&&speed!=null&&ownSpeed!=null?speed-ownSpeed:null
@@ -134,7 +143,7 @@ class Radar{
       return {...info,...predicted,speed,course,trend,rate,span,speedDiff,courseDiff,estimated:estimate,held:elapsed>30,
         fix:estimate?fix:undefined}
     })
-    return {own:!!own,speed:ownSpeed,course:ownCourse,boats}
+    return {own:!!own,speed:ownSpeed,course:ownCourse,heading:fresh(this.own.heading,10),boats}
   }
 }
 module.exports={Radar,relative,discover,buddySchema}

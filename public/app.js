@@ -503,7 +503,7 @@ function render() {
   const battery=`<div class="metric battery overview-soc">
     <span>${summary?tr('SOC at trip end','SOC ved turslutt'):tr('Battery SOC','Batterinivå')}</span>
     <span class="soc-reading">
-      <span class="soc-battery" aria-hidden="true"><i style="width:${fill}%"></i></span>
+      <span class="soc-battery" aria-hidden="true"><i class="soc-base" style="width:${fill}%"></i><i class="soc-delta" hidden></i></span>
       <b>${fmt(level,0)}${Number.isFinite(level)?' %':''}</b>
     </span>
     ${soc==null?'':`<span class="soc-change">${soc>0?'+':''}${fmt(soc)} pp · ${tr('this trip','på turen')}</span>`}
@@ -517,7 +517,7 @@ function render() {
     <div><small>${tr('Trip time','Turtid')}</small><div class="elapsed">${d.tripTime}</div></div>
     <div class="metric"><span>${tr('Fuel used','Diesel brukt')}</span><b>${fmt(d.fuelUsedLitres)} L</b></div>
     <div class="metric"><span>${tr('Economy','Forbruk')}</span><b>${alternate}</b></div>${battery}`
-  marineReadout(level,soc)
+  marineReadout(level,soc,r.details?.socStart,r.details?.socLatest)
   const cell=(title,v,cls='')=>`<div><small>${title}</small><b class="${cls}">${v}</b></div>`
   const meter=(label,value,limit,digits,cls='')=>{
     const percent=value==null?0:Math.min(100,100*value/limit)
@@ -528,7 +528,7 @@ function render() {
     const name=engineName(id,Object.keys(r.engines).length>1)
     return `<div class="engine"><div><div class="ename ${Object.keys(r.engines).length===1?'':id}">${name}</div><div class="runtime">${x.runningTime}</div></div>`+
       meter(label+' · RPM',avg?x.averageRPM:x.currentRPM,m.maxRPM||3800,0)+
-      cell(tr('Load','Belastning'),fmt(avg?x.averageLoadPercent:x.currentLoadPercent,0)+' %')+
+      cell(tr('Load','Belastning'),((avg?m.averageLoadEstimated:m.loadEstimated)?'≈ ':'')+fmt(avg?x.averageLoadPercent:x.currentLoadPercent,0)+' %')+
       meter(lph,x[rate],m.maxLPH||65,1,'fuel')+cell(per,fmt(x[economy],2))+cell(tr('Used · L','Brukt · L'),fmt(x.fuelUsedLitres))+'</div>'
   }).join('')
   $('note').textContent+=(demo?' · ':'')+tr('Avg','Snitt')+' '+fmt(d.averageSpeedKnots)+' kn · '+tr('Max','Maks')+' '+fmt(d.maximumSpeedKnots)+' kn · '+tr('Engine','Motor')+' '+d.runningTime
@@ -690,6 +690,7 @@ function tripTables(r) {
     [tr('Cost per mile','Kostnad per nm'),number(x.costPerNM,'kr/nm',2)]
   ])
   const columns=[tr('Measurement','Måling'),...(finished?[]:[tr('Now','Nå')]),tr('Avg','Snitt'),tr('Peak','Maks')]
+  const loadValue=(value,estimated)=>(estimated&&Number.isFinite(value)?'≈ ':'')+number(value,'',0)
   const metric=(label,now,avg,max,p=1)=>[label,...(finished?[]:[number(now,'',p)]),number(avg,'',p),number(max,'',p)]
   const flow=table(tr('Speed and fuel','Fart og forbruk'),[
     metric(tr('Speed','Fart')+' · kn',d.currentSpeedKnots,d.averageSpeedKnots,d.maximumSpeedKnots),
@@ -701,12 +702,14 @@ function tripTables(r) {
     const v=m.display
     return table([engineName(id,motors.length>1),engineModel(id,m.profileModel),v.runningTime].filter(Boolean).join(' · ')+' · '+number(v.fuelUsedLitres,'L'),[
       metric('RPM',v.currentRPM,v.averageRPM,m.peakRPM,0),
-      metric(tr('Load','Belastning')+' · %',v.currentLoadPercent,v.averageLoadPercent,m.peakLoadPercent,0),
+      [tr('Load','Belastning')+' · %',...(finished?[]:[loadValue(v.currentLoadPercent,m.loadEstimated)]),loadValue(v.averageLoadPercent,m.averageLoadEstimated),loadValue(m.peakLoadPercent,m.peakLoadEstimated)],
       metric(lph,v.currentLitresPerHour,v.averageLitresPerHour,m.peakLPH),
       metric('L/nm',v.currentLitresPerNM,v.averageLitresPerNM,null,2)
     ],columns)
   }).join('')
-  $('tables').innerHTML='<div>'+trip+mode+battery+'</div><div>'+flow+engines+costs+'</div>'
+  const estimated=Object.values(r.engines).some(m=>(!finished&&m.loadEstimated)||m.averageLoadEstimated||m.peakLoadEstimated)
+  const legend=estimated?'<p>'+tr('≈ Load estimated from fuel flow','≈ Belastning anslått fra drivstofforbruk')+'</p>':''
+  $('tables').innerHTML='<div>'+trip+mode+battery+'</div><div>'+flow+engines+legend+costs+'</div>'
 }
 
 function dockDemo(){
@@ -735,6 +738,11 @@ function drawDock(){
   const button=$('dockArc')
   const arc=dockArc(d,selection,dockDisplay.mode,tr,fmt)
   button.innerHTML=arc.svg
+  const motorLoads=$('dockMotorLoads')
+  motorLoads.hidden=dockDisplay.mode!=='load'||d.motorLoads?.length!==2
+  motorLoads.textContent=motorLoads.hidden?'':d.motorLoads.map((sample,i)=>
+    (i?tr('S','SB'):tr('P','BB'))+' '+(sample.percent==null?'—':(sample.estimated?'≈ ':'')+fmt(sample.percent,0)+' %')
+  ).join(' · ')
   button.setAttribute('aria-label',arc.label+'. '+tr('Switch steering or engine load','Bytt mellom styrevinkel og motorbelastning'))
   button.onclick=()=>{
     dockDisplay.mode=dockDisplay.mode==='angle'?'load':'angle'
@@ -769,3 +777,63 @@ const line=(x,y,x2,y2,c,w=1)=>'<path d="M'+x+' '+y+'L'+x2+' '+y2+'" stroke="'+c+
       text(8,80,'−90 s','var(--dim)','start')+text(185,80,'−45 s')+text(362,80,tr('Now','Nå'),'var(--dim)','end')
   }
 }
+
+const windPanel=$('dockWind')
+let windFrames=[],windFrame=0,windPlaying=false,windRequest=0,windUpdated=0
+function drawWind(){
+  const frame=windFrames[windFrame]
+  const heading=demo?35:dockData?.heading
+  const hasHeading=Number.isFinite(heading)
+  const from=frame?((frame.from-(hasHeading?heading:0)+540)%360)-180:0
+  const side=Math.abs(from)<22.5?tr('ahead','forfra'):Math.abs(from)>157.5?tr('astern','akterfra'):
+    from>0?tr('from starboard','fra styrbord'):tr('from port','fra babord')
+  const headingLabel=hasHeading?tr('Bow up','Baug opp'):tr('North up','Nord opp')
+  $('windDiagram').innerHTML=`<svg viewBox="0 0 150 150" role="img" aria-label="${headingLabel}">
+    <circle cx="75" cy="75" r="55" fill="none" stroke="var(--line)"/>
+    ${hasHeading?'<path d="M75 45 Q99 60 92 106 Q75 113 58 106 Q51 60 75 45Z" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>':'<text x="75" y="17" text-anchor="middle" fill="var(--ink)">N</text>'}
+    ${frame?`<path d="M75 22V43M70 38L75 43L80 38" transform="rotate(${from} 75 75)" fill="none" stroke="var(--blue)" stroke-width="3"/>`:''}
+  </svg><small>${headingLabel}</small>`
+  $('windTime').textContent=frame?new Date(frame.at*1000).toLocaleString(no?'nb-NO':undefined,{weekday:'short',hour:'2-digit',minute:'2-digit'}):''
+  $('windValue').textContent=frame?fmt(frame.speed)+' m/s'+(Number.isFinite(frame.gust)?' · '+tr('gusts','kast')+' '+fmt(frame.gust)+' m/s':''):''
+  $('windDirection').textContent=frame?(hasHeading?side+' · ':'')+Math.round(frame.from)%360+'° '+tr('true','sann'):''
+  $('windPlay').disabled=windFrames.length<2
+  $('windPlay').textContent=windPlaying?tr('Pause','Pause'):tr('Play 24 h','Spill av 24 t')
+  $('windSeek').max=Math.max(0,windFrames.length-1)
+  $('windSeek').value=windFrame
+  $('windSeek').disabled=windFrames.length<2
+}
+async function refreshWind(){
+  const request=++windRequest
+  windUpdated=Date.now()
+  $('windStatus').textContent=tr('Loading forecast…','Henter vindvarsel …')
+  let result
+  try{
+    if(demo){
+      const start=Math.floor(Date.now()/3600000)*3600
+      result={status:'ok',rows:Array.from({length:25},(_,i)=>({at:start+i*3600,from:(35+i*11)%360,speed:5+i/4,gust:8+i/3}))}
+    }else{
+      const response=await fetch(api+'dock-weather',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+      if(!response.ok)throw Error()
+      result=await response.json()
+    }
+  }catch{result={status:'unavailable'}}
+  if(request!==windRequest||!windPanel.open)return
+  windFrames=result.rows||[]
+  windFrame=0
+  windPlaying=windFrames.length>1
+  $('windStatus').textContent=result.status==='ok'?(demo?'Simulert · DEMO':tr('Forecast from MET Norway','Varsel fra Meteorologisk institutt')):
+    result.status==='position'?tr('Waiting for fresh GPS','Venter på fersk GPS-posisjon'):tr('Forecast unavailable','Vindvarsel utilgjengelig')
+  drawWind()
+}
+windPanel.addEventListener('toggle',()=>{
+  if(windPanel.open)refreshWind()
+  else {windRequest++;windPlaying=false}
+})
+$('windPlay').onclick=()=>{windPlaying=!windPlaying;drawWind()}
+$('windSeek').oninput=event=>{windPlaying=false;windFrame=Number(event.target.value);drawWind()}
+setInterval(()=>{
+  if(!docking||!windPanel.open)return
+  if(Date.now()-windUpdated>300000){refreshWind();return}
+  if(windPlaying&&windFrames.length)windFrame=(windFrame+1)%windFrames.length
+  drawWind()
+},1000)
