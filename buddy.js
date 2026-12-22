@@ -128,8 +128,17 @@ class Radar{
       const speed=fresh(b.speed,60)
       const course=speed>.5?fresh(b.course,60):null
       const elapsed=Math.max(0,t-b.pos.at)
-      const estimate=course!=null&&elapsed>0&&Math.abs(b.speed.at-b.pos.at)<=5&&Math.abs(b.course.at-b.pos.at)<=5
+      const courseAligned=course!=null&&Math.abs(b.course.at-b.pos.at)<=5
+      const estimate=courseAligned&&elapsed>0&&Math.abs(b.speed.at-b.pos.at)<=5
       const predicted=estimate?relative(own,project(pos,speed,course,Math.min(30,elapsed))):fix
+      // Project both vessels from their own fixes. Keep this separate from measured history.
+      const aligned=elapsed<=30&&speed!=null&&Math.abs(b.speed.at-b.pos.at)<=5
+      if(aligned&&ownSpeed!=null&&(speed===0||courseAligned)
+          &&(ownSpeed===0||ownCourse!=null)){
+        const futureOwn=project(own,ownSpeed,ownCourse??0,300+t-this.own.pos.at)
+        const futureBuddy=project(pos,speed,course??0,300+elapsed)
+        info.distanceInFiveMinutes=relative(futureOwn,futureBuddy).distance
+      }
       const paired=this.ownAt(b.pos.at)
       if(paired&&(!h.length||b.pos.at-h.at(-1).at>=2))h.push({at:b.pos.at,distance:relative(paired,pos).distance})
       info.rangeHistory=h.map(p=>[p.at-t,p.distance])

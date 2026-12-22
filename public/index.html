@@ -6,12 +6,13 @@
 <meta name="theme-color" content="#081017">
 <title>Trip Computer · Signal K</title>
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=6082">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=6072">
-<script src="marine.js?v=6072" defer></script>
-<script src="radar.js" defer></script>
-<script src="app.js?v=604" defer></script>
+<link rel="stylesheet" href="marine.css?v=6082">
+<script src="marine.js?v=6082" defer></script>
+<script src="radar.js?v=6082" defer></script>
+<script src="track.js?v=6082" defer></script>
+<script src="app.js?v=6082" defer></script>
 </head>
 <body>
 <header id="toolbar">
@@ -30,7 +31,8 @@
 <div class="fd-value" style="color:var(--aqua)"><span data-out="current"></span> <span class="fd-unit">A</span></div>
 </div>
 <div class="fd-part fd-trend" style="color:var(--amber)">
-<div class="fd-line"><div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M5 4h4m6 0h4M5 14h5m4 0h5m-2.5-2.5v5"/></svg><div><div class="fd-label">Startbatteri</div><div class="fd-sub" data-out="voltNote"></div></div></div><div class="fd-value"><span data-out="volt"></span> <span class="fd-unit">V</span></div></div>
+<div class="fd-line"><div class="fd-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M5 4h4m6 0h4M5 14h5m4 0h5m-2.5-2.5v5"/></svg><div><select id="voltagePriority" hidden></select><div class="fd-label">Startbatteri</div><div class="fd-sub" data-out="voltNote"></div></div></div><div class="fd-value"><span data-out="volt"></span> <span class="fd-unit">V</span></div></div>
+<div id="fd-extraVoltages"></div>
 <svg viewBox="0 0 370 87" id="fd-volt" role="img"></svg>
 </div>
 <div class="fd-part fd-trend" style="color:var(--sea)">
@@ -56,6 +58,18 @@
 </section>
 <div class="wind-controls"><button type="button" id="windPlay"></button><input id="windSeek" type="range" min="0" max="0" value="0" aria-label="Varseltid"></div>
 <p id="windStatus"></p>
+</details>
+<details class="dock-wind" id="trackPanel">
+<summary id="trackTitle">Relativ bevegelse</summary>
+<div class="trackBody">
+<div id="trackMap"></div>
+<div class="trackInfo">
+<strong id="trackState"></strong>
+<div id="trackNumbers"></div>
+<div class="trackActions"><button id="trackStart" type="button"></button><button id="trackStop" type="button" hidden></button></div>
+<small id="trackInfo"></small>
+</div>
+</div>
 </details>
 </section>
 <section id="distribution" hidden>

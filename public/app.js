@@ -753,32 +753,81 @@ function drawDock(){
     dockDisplay.mode=dockDisplay.mode==='angle'?'load':'angle'
     drawDock()
   }
-  host.querySelectorAll('.fd-label').forEach((el,i)=>el.textContent=(no?
-    ['DC-strøm','Startbatteri','Dybde under giver']:
-    ['DC current','Start battery','Depth below transducer'])[i])
+  drawTrack(d)
+  const voltageLabel=side=>side==='port'?tr('Alternator · port','Dynamo · babord'):
+    side==='starboard'?tr('Alternator · starboard','Dynamo · styrbord'):tr('Start battery','Startbatteri')
+  q('[data-out="charge"]').previousElementSibling.textContent=tr('DC current','DC-strøm')
+  out('depthNote').previousElementSibling.textContent=tr('Depth below transducer','Dybde under giver')
+  const voltageColors=['var(--amber)','var(--sea)','var(--aqua)','var(--ink)','var(--green)','var(--violet)']
+  const readings=d.voltageMeasurements||[
+    {name:voltageLabel(d.voltageSide),value:d.volt},
+    ...(d.dualVoltage?[{name:voltageLabel('starboard'),value:d.volt2}]:[])
+  ]
+  $('fd-volt').parentElement.hidden=d.voltageConfigured===false
+  q('.fd-dock').classList.toggle('fd-many-voltages',readings.length>2)
+  const extra=$('fd-extraVoltages')
+  extra.replaceChildren()
+  const picker=$('voltagePriority')
+  picker.hidden=readings.length<2
+  const names=readings.map(r=>r.name)
+  const signature=JSON.stringify(names)
+  if(picker.dataset.names!==signature){
+    picker.dataset.names=signature
+    picker.replaceChildren(...names.map((name,i)=>new Option(name,String(i))))
+    picker.value=String(Math.max(0,names.indexOf(localStorage.tcMainVoltage)))
+    picker.onchange=()=>{
+      localStorage.tcMainVoltage=names[Number(picker.value)]
+      drawDock()
+    }
+  }
+  picker.setAttribute('aria-label',tr('Primary voltage','Hovedmåling'))
+  const primary=Number(picker.value)
+  const order=readings.map((_,i)=>i).filter(i=>i!==primary)
+  order.unshift(primary)
+  const voltages=order.map((source,index)=>{
+    const {name,value}=readings[source]
+    let note=out('voltNote'),number=out('volt')
+    const color=voltageColors[index]
+    if(index){
+      const row=document.createElement('div')
+      row.className='fd-line'
+      row.innerHTML='<div><div class="fd-label"></div><div class="fd-sub"></div></div><div class="fd-value"><span></span> <span class="fd-unit">V</span></div>'
+      note=row.querySelector('.fd-sub')
+      number=row.querySelector('.fd-value span')
+      extra.append(row)
+    }
+    note.previousElementSibling.textContent=name
+    note.previousElementSibling.hidden=index===0&&!picker.hidden
+    number.style.color=color
+    return {column:source===0?1:source+2,value,note,number,color,dashed:index%2===1}
+  })
   out('current').textContent=(d.current>0?'+':'')+fmt(d.current,0)
   out('charge').textContent=d.current==null?'—':d.current>0?tr('Charging','Lading'):d.current<0?tr('Discharging','Utlading'):tr('Balanced','Balanse')
   const text=(x,y,t,c='var(--dim)',align='middle',n=13)=>'<text x="'+x+'" y="'+y+'" text-anchor="'+align+'" font-size="'+n+'" fill="'+c+'">'+t+'</text>'
 const line=(x,y,x2,y2,c,w=1)=>'<path d="M'+x+' '+y+'L'+x2+' '+y2+'" stroke="'+c+'" stroke-width="'+w+'"/>'
   for(const [key,col,unit,dec] of [['volt',1,'V',2],['depth',2,'m',1]]){
-    const rows=[...d.rows,[0,d.volt,d.depth]]
-    const vals=rows.map(row=>row[col]).filter(Number.isFinite)
-    const low=Math.min(...vals),high=Math.max(...vals)
+    const rows=[...d.rows,[0,readings[0].value,d.depth,...readings.slice(1).map(r=>r.value)]]
+    const series=key==='volt'?voltages:[{column:col,value:d.depth,note:out('depthNote'),number:out('depth'),color:'currentColor'}]
+    const allValues=series.flatMap(({column})=>rows.map(row=>row[column]).filter(Number.isFinite))
+    const low=Math.min(...allValues),high=Math.max(...allValues)
     const span=Math.max(high-low,key==='volt'?.2:.5)
     const bottom=Math.max(0,(low+high-span)/2)
-    out(key).textContent=fmt(d[key],dec)
-    out(key+'Note').textContent=vals.length?'Min · 90 s   '+fmt(low,dec)+' '+unit:tr('No readings','Ingen målinger')
-    let path='',prev=null
-    for(const row of rows){
-      if(!Number.isFinite(row[col])){prev=null;continue}
-      const x=8+354*(1+row[0]/90),y=56-48*(row[col]-bottom)/span
-      path+=(prev!=null&&row[0]-prev<=(demo?10:2.5)?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)+'l0.01 0'
-      prev=row[0]
-    }
+    const traces=series.map(({column,value,note,number,color,dashed})=>{
+      const vals=rows.map(row=>row[column]).filter(Number.isFinite)
+      number.textContent=fmt(value,dec)
+      note.textContent=vals.length?'Min · 90 s   '+fmt(Math.min(...vals),dec)+' '+unit:tr('No readings','Ingen målinger')
+      let path='',prev=null
+      for(const row of rows){
+        if(!Number.isFinite(row[column])){prev=null;continue}
+        const x=8+354*(1+row[0]/90),y=56-48*(row[column]-bottom)/span
+        path+=(prev!=null&&row[0]-prev<=(demo?10:2.5)?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)+'l0.01 0'
+        prev=row[0]
+      }
+      return '<path stroke="'+color+'" '+(dashed?'stroke-dasharray="5 4" ':'')+'stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none" d="'+path+'"/>'
+    }).join('')
     const svg=$('fd-'+key)
-    svg.setAttribute('aria-label',out(key+'Note').textContent)
-    svg.innerHTML=[8,32,56].map(y=>line(8,y,362,y,'var(--edge)')).join('')+
-      '<path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" fill="none" d="'+path+'"/>'+
+    svg.setAttribute('aria-label',series.map(({note})=>note.previousElementSibling.textContent+' · '+note.textContent).join(' / '))
+    svg.innerHTML=[8,32,56].map(y=>line(8,y,362,y,'var(--edge)')).join('')+traces+
       text(8,80,'−90 s','var(--dim)','start')+text(185,80,'−45 s')+text(362,80,tr('Now','Nå'),'var(--dim)','end')
   }
 }
@@ -796,13 +845,10 @@ function drawWind(){
     from>0?tr('from starboard','fra styrbord'):tr('from port','fra babord')
   const points=no?['N','NØ','Ø','SØ','S','SV','V','NV']:['N','NE','E','SE','S','SW','W','NW']
   const headingText=hasHeading?points[Math.round(heading/45)%8]+' '+Math.round(heading)%360+'°':''
-  const label=hasHeading?tr('Bow','Baug')+' · '+headingText:tr('North up','Nord opp')
+  const label=hasHeading?tr('Bow','Baug')+' · '+headingText:tr('North up · heading unknown','Nord opp · kurs ukjent')
   const profile={...data?.profile,...dockProfile}
-  const model=String(profile.boatModel||'')
-  const art=/nord\s*west/i.test(model)||/^nord\s*west$/i.test(profile.logo)?
-    'nordwest-exterior.svg':/baltic|fomle/i.test(model+' '+profile.boatName)||profile.logo==='Scand'||demo?
-    'fomle-exterior.svg':null
-  const boat=!hasHeading?'':art?
+  const art=vesselArtwork(profile)
+  const boat=art?
     '<image href="./'+art+'" x="117" y="15" width="106" height="280"/>':
     '<path d="M170 27Q218 69 209 264Q170 291 131 264Q122 69 170 27Z" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>'
   const wind=frame?[-92,-62,-31,0,31,62,92].map((x,i)=>{
@@ -813,7 +859,7 @@ function drawWind(){
     <defs><marker id="windArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="none" stroke="var(--blue)"/></marker></defs>
     <circle cx="170" cy="155" r="132" fill="var(--inner)" stroke="var(--line)"/>
     <circle cx="170" cy="155" r="102" fill="none" stroke="var(--line)" stroke-dasharray="3 6"/>
-    ${boat}
+    <g opacity="${hasHeading?1:.55}">${boat}</g>
     <g transform="translate(170 155) rotate(${from})" fill="none" stroke="var(--blue)" stroke-width="2">${wind}</g>
   </svg><small>${label}</small>`
   $('windAuto').setAttribute('aria-pressed',manualWindHeading==null)

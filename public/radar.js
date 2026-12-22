@@ -84,6 +84,10 @@ function drawRadar(){
      const tone=b.trend==='away'?'opening':b.trend==='closer'?'closing':''
      const row=(label,speed,course)=>`<small>${label}</small><b>${speed}</b><b>${course}</b>`
      button.insertAdjacentHTML('beforeend',`<div class="rangeLine ${tone}">${trend||tr('Measuring range change…','Måler avstandsendring …')} <b>${rate}</b></div>`)
+     if(Number.isFinite(b.distanceInFiveMinutes)){
+       const label=tr('In 5 min · steady course and speed','Om 5 min · samme kurs og fart')
+       button.insertAdjacentHTML('beforeend','<div class="rangeLine"><span>'+label+'</span><b>≈ '+fmt(b.distanceInFiveMinutes,0)+' m</b></div>')
+     }
      if(b===selected){
        button.insertAdjacentHTML('beforeend',`<div class="compare${sameSpeed?' sameSpeed':''}${sameCourse?' sameCourse':''}">
          <small>${tr('Over ground','Over grunn')}</small><small>SOG</small><small>COG</small>

@@ -18,7 +18,15 @@ const properties={
   mobileSolar:{type:'string',title:'Mobile solar · path prefix',default:'electrical.solar.mobile'},
   dockDrive:choice('Dock · steering','Auto','Rudder','Twin IPS'),
   steeringPath:{type:'string',title:'Dock · common rudder / IPS angle path (radians, positive to starboard)',default:'steering.rudderAngle',maxLength:180,pattern:'^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$'},
-  startBattery:{type:'string',title:'Dock · start battery ID (voltage)',default:'fomleMonitor-second',pattern:'^[a-zA-Z0-9_-]+$'},
+  startBattery:{type:'string',title:'Dock · start battery ID (voltage)',default:'fomleMonitor-second',pattern:'^[a-zA-Z0-9_-]*$'},
+  voltageMeasurements:{type:'array',title:'Dock · named voltage measurements',default:[],maxItems:6,items:{
+    type:'object',required:['name','path'],properties:{
+      name:{type:'string',title:'Display name',minLength:1,maxLength:40},
+      path:{type:'string',title:'Signal K path (volts)',maxLength:180,pattern:'^[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$'}
+    }
+  }},
+  portVoltagePath:{type:'string',title:'Dock · port engine voltage path (optional)',default:'',maxLength:180,pattern:'^([a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+)?$'},
+  starboardVoltagePath:{type:'string',title:'Dock · starboard engine voltage path (optional)',default:'',maxLength:180,pattern:'^([a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+)?$'},
   dockBattery:{type:'string',title:'Dock · DC battery ID (blank uses SOC bank)',default:'',pattern:'^[a-zA-Z0-9_-]*$'},
   invertCurrent:{type:'boolean',title:'Dock · reverse battery current sign',default:false},
   profileSource:choice('Boat profile source','Manual','Loggbok'),
@@ -104,7 +112,7 @@ module.exports=app=>{
     for(const [k,p] of Object.entries(properties)) {
       if(p.type==='integer') continue
       if(p.type==='array'){
-        if(!Array.isArray(opt[k])||opt[k].length>p.maxItems)throw Error('Invalid buddy list')
+        if(!Array.isArray(opt[k])||opt[k].length>p.maxItems)throw Error('Invalid setting: '+k)
         continue
       }
       if(typeof opt[k]!==p.type || (p.maxLength && opt[k].length>p.maxLength) || (p.enum && !p.enum.includes(opt[k])) || (p.type==='number' && (!Number.isFinite(opt[k]) ||
@@ -248,7 +256,10 @@ module.exports=app=>{
       const t=now(), twin=!!computer.c.twin
       const first=computer.read('load',t), second=twin?computer.read('load2',t):first
       const load=first==null||second==null?null:50*(first+second)
-      return res.set('Cache-Control','no-store').json({...dock.read(t),heading:radar.own.heading&&t-radar.own.heading.at<=10?radar.own.heading.value:null,load,twin,loadEstimated:computer.loadReading('',t)?.estimated||(twin&&computer.loadReading('2',t)?.estimated),motorLoads:(twin?['','2']:['']).map(suffix=>{
+      return res.set('Cache-Control','no-store').json({...dock.read(t),
+        position:radar.own.pos&&t-radar.own.pos.at<=3?radar.own.pos.value:null,
+        headingAge:radar.own.heading?t-radar.own.heading.at:null,
+        heading:radar.own.heading&&t-radar.own.heading.at<=10?radar.own.heading.value:null,load,twin,loadEstimated:computer.loadReading('',t)?.estimated||(twin&&computer.loadReading('2',t)?.estimated),motorLoads:(twin?['','2']:['']).map(suffix=>{
         const sample=computer.loadReading(suffix,t)
         return {percent:sample?100*sample.v:null,estimated:!!sample?.estimated}
       }),profile:boatSettings()})

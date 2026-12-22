@@ -1,8 +1,13 @@
 'use strict'
 let electricPage=false,showChange=false
 const overviewArc={mode:'angle',band:null}
-const marine={single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
+const marine={autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
 const splitView=matchMedia('(max-width: 560px)')
+let screenPreset=localStorage.tcPreset||'auto'
+function applyPreset(){
+ document.documentElement.dataset.preset=screenPreset
+}
+applyPreset()
 const singleGauge=()=>marine.single||(marine.autoSplit&&splitView.matches)
 splitView.onchange=()=>render()
 for(const k in marine)if(localStorage['marine.'+k]!=null)marine[k]=localStorage['marine.'+k]==='true'
@@ -12,6 +17,8 @@ function fuelCount(){
  return data?.profile?.fuel?.count||(marine.twoTanks?2:1)
 }
 function marineForm(){
+ const layoutField=$('layout').parentElement
+
  const fuel=data?.profile?.fuel
  const two=fuelCount()===2
  const field=(id,title,items,value)=>`<label><span>${title}</span><select id="opt-${id}">${Object.entries(items).map(([k,v])=>`<option value="${k}" ${k===value?'selected':''}>${v}</option>`).join('')}</select></label>`
@@ -19,21 +26,36 @@ function marineForm(){
  const choices={fuel:tr('Fuel flow','Diesel L/t'),soc:'SOC',load:tr('Load','Belastning'),rpm:'RPM',speed:'SOG',bb:two?'Diesel BB':'Diesel',...(two?{sb:'Diesel SB'}:{})}
  const off={off:tr('Off','Av')}
  const select=(k,title,items)=>field(k,title,items,!two&&slots[k]==='sb'?'bb':slots[k])
- $('marineSettings').innerHTML=field('screen',tr('Instruments','Instrumentoppsett'),{
- auto:tr('Auto · one below 561 px','Auto · én ved ≤560 px'),one:tr('Split / phone · one','Delt / mobil · én'),two:tr('Tablet · two','Nettbrett · to')},marine.single?'one':marine.autoSplit?'auto':'two')+
- '<details><summary>'+tr('Fuel','Drivstoff')+'</summary>'+
- (fuel?.count?'<p>'+tr('Diesel tanks','Dieseltanker')+' · '+fuel.count+' · '+(fuel.source==='Loggbok'?'Loggbok':'Signal K')+'</p>':
- field('tankCount',tr('Diesel tanks','Antall dieseltanker'),{'1':'1','2':'2'},String(fuelCount())))+
- '<p>'+tr('Set names, capacities and level paths in Signal K → Trip Computer → Fuel.','Angi navn, kapasitet og nivåstier i Signal K → Trip Computer → Fuel.')+'</p></details>'+
- '<details open><summary>'+tr('Gauge fields','Instrumentfelt')+'</summary>'+
+ const presets={auto:tr('Automatic','Automatisk'),tablet:tr('Full tablet','Helt nettbrett'),split:tr('Split tablet','Delt nettbrett'),phone:tr('Phone','Mobil')}
+ const modes={auto:tr('Adaptive','Tilpass automatisk'),one:tr('One','Én'),two:tr('Two','To')}
+ $('marineSettings').innerHTML='<details open><summary>'+tr('Instruments','Instrumenter')+'</summary>'+
+ field('preset',tr('Display profile','Skjermprofil'),presets,screenPreset)+
+ field('screen',tr('Gauge count','Antall klokker'),modes,marine.single?'one':marine.autoSplit?'auto':'two')+
+ '<div id="layoutSlot"></div>'+
+ '<details><summary>'+tr('Gauge fields','Instrumentfelt')+'</summary>'+
  select('bottom',tr('Lower arc','Nedre bue'),{auto:tr('Auto · rudder / load','Auto · ror / belastning'),angle:tr('Rudder / IPS','Ror / IPS'),...choices,...off})+
  select('left',tr('Left · single gauge','Venstre · én klokke'),choices)+select('right',tr('Right · single gauge','Høyre · én klokke'),choices)+
  select('diesel',tr('Fuel arc','Dieselbue'),{average:tr('Trip average','Tursnitt'),...choices,...off})+'</details>'+
  '<details><summary>'+tr('Graphs and scales','Grafer og skalaer')+'</summary>'+
  check('sogGraph',tr('Speed / RPM graph','Farts- / RPM-graf'))+check('fuelGraph',tr('Fuel graph','Forbruksgraf'))+
- check('classic',tr('Use server speed scale','Bruk serverens fartsskala'))+'</details>'
+ check('autoRpm',tr('Automatic RPM scale · 2000+','Automatisk RPM-skala · 2000+'))+
+ check('classic',tr('Use server speed scale','Bruk serverens fartsskala'))+'</details></details>'+
+ '<details><summary>'+tr('Fuel','Drivstoff')+'</summary>'+
+ (fuel?.count?'<p>'+tr('Diesel tanks','Dieseltanker')+' · '+fuel.count+' · '+(fuel.source==='Loggbok'?'Loggbok':'Signal K')+'</p>':
+ field('tankCount',tr('Diesel tanks','Antall dieseltanker'),{'1':'1','2':'2'},String(fuelCount())))+
+ '<p>'+tr('Set names, capacities and level paths in Signal K → Trip Computer → Fuel.','Angi navn, kapasitet og nivåstier i Signal K → Trip Computer → Fuel.')+'</p></details>'
+ $('layoutSlot').append(layoutField)
+ $('opt-preset').onchange=()=>{
+   const preset=$('opt-preset').value
+   $('opt-screen').value=({auto:'auto',tablet:'two',split:'one',phone:'one'})[preset]
+   $('layout').value=({auto:'auto',tablet:'full',split:'focus',phone:'focus'})[preset]
+ }
+
 }
 function saveMarine(){
+ screenPreset=$('opt-preset').value
+ localStorage.tcPreset=screenPreset
+ applyPreset()
  if($('opt-tankCount'))marine.twoTanks=$('opt-tankCount').value==='2'
  for(const k in slots)localStorage['slot.'+k]=slots[k]=(!marine.twoTanks&&!data?.profile?.fuel?.count&&$('opt-'+k).value==='sb')?'bb':$('opt-'+k).value
  marine.single=$('opt-screen').value==='one'
@@ -109,10 +131,18 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  const tracks=pair?d.motors:[{value,color}]
  tracks.forEach((m,i)=>{
    const r=pair?135-10*i:130,w=pair?7:9
-   svg+=curve(-120,120,'var(--line)',w,r)+curve(-120,angle(m.value),m.value>max?'var(--red)':m.color,w,r)
+   svg+=curve(-120,120,'var(--line)',w,r)+'<g class="scaleFill">'+curve(-120,angle(m.value),m.value>max?'var(--red)':m.color,w,r)+'</g>'
  })
+ svg+='<g class="scaleTicks">'
  const interval=max<=12?2:max<=20?3:max<=30?4:max<=50?5:Math.ceil(max/80)*10
+ const zoomed=rpm&&max<d.rpmMax
  const labels=speed?[0]:Array.from({length:rpm?5:6},(_,i)=>max*i/(rpm?4:5))
+ if(rpm&&max>2000){
+   labels.length=0
+   const step=max<=4500?500:Math.ceil(max/4000)*500
+   for(let n=0;n<=max-step*.75;n+=step)labels.push(n)
+   labels.push(max)
+ }
  if(speed){
    const gap=max/13
    for(let n=max===26?2:interval;n<max-gap*.75;n+=max===26?2:interval)
@@ -124,18 +154,21 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
    if(max<5||max-5>=gap)labels.push(max)
    labels.sort((a,b)=>a-b)
  }
- const steps=speed&&max<=35&&Number.isInteger(max)?max*(max<=12?4:2):50
+ const steps=rpm?Math.ceil(max/100):speed&&max<=35&&Number.isInteger(max)?max*(max<=12?4:2):50
  for(let j=0;j<=steps;j++){
    const n=max*j/steps
-   if(!labels.some(v=>Math.abs(v-n)<max/100))svg+=line(angle(n),119,115,muted,1)
+   if(!labels.some(v=>Math.abs(v-n)<(rpm?0.01:max/100)))svg+=line(angle(n),119,115,muted,1)
  }
  for(const n of labels){
    const mark=speed&&n===5,a=angle(n),[x,y]=pt(a,rpm?91:96)
    svg+=line(a,119,mark?104:109,mark?gold:'var(--ink)',mark?3:2)
-   svg+=txt(y+4,fmt(n,Number.isInteger(n)?0:1),mark?15:rpm?10.5:12,mark?gold:'var(--ink)',x)
+   const continuation=zoomed&&n===max
+   const tick=fmt(n,Number.isInteger(n)?0:1)+(continuation?'+':'')
+   svg+=txt(y+4,tick,mark?15:rpm?10.5:12,continuation?color:mark?gold:'var(--ink)',x)
    if(mark)svg+=line(a,138,143,gold,3)
  }
- if(!pair&&Number.isFinite(value))svg+=line(angle(value),106,135,'var(--ink)',4)
+ svg+='</g>'
+ if(!pair&&Number.isFinite(value))svg+='<g class="scaleNeedle">'+line(angle(value),106,135,'var(--ink)',4)+'</g>'
  if(pair){
    svg+=txt(graph?82:98,'RPM',12,muted)
    d.motors.forEach((m,i)=>{
@@ -179,6 +212,48 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  }
  return '<svg text-anchor="middle" viewBox="'+(single?'-22 4 344 ':'0 4 300 ')+(sub?284:single?258:237)+'">'+svg+'</svg>'
 }
+let fullRpmScale=false
+function rpmScale(motors,limit){
+ if(!marine.autoRpm||limit<=2000){
+   fullRpmScale=false
+   return limit
+ }
+ const readings=motors.map(m=>m.value).filter(Number.isFinite)
+ if(readings.length){
+   const peak=Math.max(...readings)
+   // Small deadband keeps the scale stable when the engine hovers around 2000.
+   if(peak>2000)fullRpmScale=true
+   else if(peak<1950)fullRpmScale=false
+ }
+ return fullRpmScale?limit:2000
+}
+let previousScale
+function easeScale(node,max,values){
+ const previous=previousScale
+ previousScale={max,rpmMode}
+ if(!previous||previous.rpmMode!==rpmMode||previous.max===max||!node.animate||
+    matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const timing={duration:340,easing:'cubic-bezier(.22,.65,.28,1)'}
+ node.querySelector('.scaleTicks').animate([{opacity:.28},{opacity:1}],timing)
+ values.forEach((value,i)=>{
+   if(!Number.isFinite(value)||value<=0)return
+   const before=Math.min(1,value/previous.max),after=Math.min(1,value/max)
+   const needle=node.querySelector('.scaleNeedle')
+   if(needle){
+     needle.style.transformOrigin='150px 150px'
+     needle.animate([{transform:'rotate('+240*(before-after)+'deg)'},{transform:'rotate(0deg)'}],timing)
+   }
+   const path=node.querySelectorAll('.scaleFill')[i]?.firstElementChild
+   if(!path)return
+   const radius=values.length===1?130:135-10*i
+   const length=radius*4*Math.PI/3
+   const finalPath=path.getAttribute('d')
+   const startX=150-radius*Math.sin(2*Math.PI/3)
+   path.setAttribute('d','M'+startX+' '+(150+radius/2)+' A'+radius+' '+radius+' 0 1 1 '+(300-startX)+' '+(150+radius/2))
+   const animation=path.animate([before,after].map(f=>({strokeDasharray:(length*f)+'px '+length+'px'})),timing)
+   animation.onfinish=()=>path.setAttribute('d',finalPath)
+ })
+}
 function marineGauges(r,unit){
  const t=data.telemetry||{rows:[],speed:r.display.currentSpeedKnots,rate:r.display.currentLitresPerHour,per:r.display.currentLitresPerNM,soc:r.details?.currentSoc}
  const single=singleGauge()
@@ -200,13 +275,15 @@ function marineGauges(r,unit){
  }
  d.speedMax=max
  d.rpmMax=Math.max(1,...entries.map(([,m])=>m.maxRPM||3800))
- if(rpmMode)max=d.rpmMax
+ const rpmLimit=rpmScale(motors,d.rpmMax)
+ if(rpmMode)max=rpmLimit
  const motion=$('motion'),diesel=$('diesel')
  motion.classList.add('custom')
  diesel.classList.add('custom')
  motion.title=tr('Switch to ','Bytt til ')+(rpmMode?'SOG':'RPM')
  diesel.title=tr('Switch to ','Bytt til ')+(distanceMode?tr('L/h','L/t'):'L/nm')
  motion.innerHTML=face(d,true,rpmMode?motors[0]?.value:d.speed,max,rpmMode?'RPM':'kn',marine.arc,marine.sogGraph)
+ easeScale(motion,max,rpmMode?motors.map(m=>m.value):[d.speed])
  if(!single)diesel.innerHTML=face(d,false,distanceMode?d.per:d.rate,distanceMode?Math.max(5,Math.ceil((d.per||0)/5)*5):total,unit,marine.extra,marine.fuelGraph)
  if(marine.arc&&slots.bottom==='auto'){
    const arc=$('motion').querySelector('svg svg')
@@ -304,12 +381,23 @@ function drawElectric(){
  ${row(tr('This trip','På turen'),(delta>0?'+':'')+value(delta,'pp'))}
  ${row(tr('Net current','Nettostrøm'),netText)}
  ${row(tr('House bank','Forbruksbank'),value(d.voltage,'V',2))}
- ${row(tr('Starter','Startbatteri'),value(d.start,'V',2))}</article>
+ <div id="electricVoltages"></div></article>
  <article class="etotal">${row(tr('Solar','Solkraft'),value(sum(fixed,mobile),'W',0))}
  ${row(tr('Solar current','Solstrøm'),value(sum(d.fixedcurrent,d.mobilecurrent),'A'))}
  ${row(tr('Today','I dag'),kwh(sum(d.fixedenergyToday,d.mobileenergyToday)))}</article>
  ${solar('fixed',tr('Fixed solar','Fastmontert solcelle'),1)}
  ${solar('mobile',tr('Mobile solar','Mobil solcelle'),2)}`
+ const voltages=d.voltageMeasurements??[{name:tr('Starter','Startbatteri'),value:d.start}]
+ for(const reading of voltages){
+   const item=document.createElement('div')
+   item.className='erow'
+   const label=document.createElement('span')
+   label.textContent=reading.name||(reading.side==='port'?tr('Alternator · port','Dynamo · babord'):tr('Alternator · starboard','Dynamo · styrbord'))
+   const number=document.createElement('b')
+   number.textContent=value(reading.value,'V',2)
+   item.append(label,number)
+   $('electricVoltages').append(item)
+ }
 }
 
 function logHealth(p){

@@ -31,7 +31,12 @@ module.exports=class Telemetry {
       this.values.set(path,{stamp,value:Number.isFinite(value)?value:null})
   }
   read(t,computer,dock){
-    const d={angle:dock.angle,start:dock.volt}
+    const d={angle:dock.angle,start:dock.voltageSide||dock.voltageMeasurements?null:dock.volt}
+    if(dock.voltageMeasurements)d.voltageMeasurements=dock.voltageMeasurements
+    else if(dock.voltageSide){
+      d.voltageMeasurements=[{side:dock.voltageSide,value:dock.volt}]
+      if(dock.dualVoltage)d.voltageMeasurements.push({side:'starboard',value:dock.volt2})
+    }else if(dock.voltageConfigured===false)d.voltageMeasurements=[]
     for(const [key,path] of Object.entries(this.paths)){
       const item=this.values.get(path)
       const age=Object.hasOwn(zones,key)?180:key.endsWith('energyToday')?300:['bb','sb'].includes(key)?60:10

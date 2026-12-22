@@ -1095,3 +1095,58 @@ test('Single diesel sensor preserves empty, stale and invalid readings',()=>{
   source.input(path,1.5,64)
   assert.equal(read(64).bb,null)
 })
+
+test('Dock accepts independent alternator readings and keeps their trends separate',()=>{
+  const Dock=require('./dock')
+  const portVoltagePath='propulsion.port.alternatorVoltage'
+  const starboardVoltagePath='propulsion.starboard.alternatorVoltage'
+  const dock=new Dock({dockBattery:'house',startBattery:'277-second',portVoltagePath,starboardVoltagePath})
+  assert.equal(dock.paths.has('electrical.batteries.277-second.voltage'),false)
+  dock.input(portVoltagePath,14.15,10,10)
+  dock.input(starboardVoltagePath,14.04,10,10)
+  const reading=dock.read(10)
+  assert.equal(reading.voltageSide,'port')
+  assert.equal(reading.dualVoltage,true)
+  assert.deepEqual(reading.rows,[[0,14.15,null,14.04]])
+  dock.input(starboardVoltagePath,14.06,16,16)
+  assert.equal(dock.read(16).volt,null)
+  assert.equal(dock.read(16).volt2,14.06)
+  const single=new Dock({dockBattery:'house',starboardVoltagePath})
+  single.input(starboardVoltagePath,14.04,10,10)
+  assert.equal(single.read(10).voltageSide,'starboard')
+  assert.equal(single.read(10).volt,14.04)
+})
+
+test('Named Dock voltage readings follow configured order and reject duplicate paths',()=>{
+  const Dock=require('./dock')
+  const voltageMeasurements=[
+    {name:'Forbruk',path:'electrical.batteries.house.voltage'},
+    {name:'Baugthruster',path:'electrical.batteries.277-second.voltage'},
+    {name:'Volvo BB',path:'propulsion.port.alternatorVoltage'}
+  ]
+  const dock=new Dock({voltageMeasurements,startBattery:'legacy'})
+  voltageMeasurements.forEach(({path},i)=>dock.input(path,12+i,10,10))
+  const result=dock.read(10)
+  assert.deepEqual(result.voltageMeasurements,voltageMeasurements.map(({name},i)=>({name,value:12+i})))
+  assert.deepEqual(result.rows,[[0,12,null,13,14]])
+  assert.equal(dock.paths.has('electrical.batteries.legacy.voltage'),false)
+  assert.throws(()=>new Dock({voltageMeasurements:[voltageMeasurements[0],voltageMeasurements[0]]}),/separate/)
+})
+
+test('Buddy projects both vessels five minutes forward and suppresses old fixes',()=>{
+  const radar=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const buddy=radar.targets.get('other')
+  function send(target,at,speed){
+    radar.input(target,'navigation.position',{latitude:0,longitude:0},at)
+    radar.input(target,'navigation.speedOverGround',speed,at)
+    radar.input(target,'navigation.courseOverGroundTrue',Math.PI/2,at)
+  }
+  send(radar.own,100,2)
+  send(buddy,100,3)
+  const read=t=>radar.read(t).boats[0].distanceInFiveMinutes
+  assert.equal(Math.round(read(100)),300)
+  send(radar.own,110,2)
+  assert.equal(Math.round(read(110)),330)
+  send(radar.own,131,2)
+  assert.equal(read(131),undefined)
+})

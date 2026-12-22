@@ -191,3 +191,25 @@ main{touch-action:pan-y pinch-zoom}
 @media(max-width:560px){
  #panel.one.one-tank #readout .tank{grid-column:1/-1}
 }
+
+#prefs #marineSettings label:has(select){display:grid;grid-template-columns:minmax(0,1fr);gap:.3em}
+#marineSettings details details{padding-left:.6em;border-left:2px solid var(--line)}
+#voltagePriority{max-width:min(42vw,15em);color:var(--ink);background:var(--dock-bg);border:none;font:inherit;font-weight:600;cursor:pointer;min-height:36px}
+.trackBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:1em;margin-top:1em}
+#trackMap{width:100%;max-width:460px;justify-self:center;background:var(--inner);border-radius:14px}
+#trackMap svg{display:block;width:100%}
+.trackActions{display:flex;gap:.5em;margin:1em 0}
+#trackStart{color:var(--blue);border-color:var(--blue)}
+#trackStart:disabled{opacity:.5}
+.trackInfo small{line-height:1.5}
+.trackInfo b{text-align:right}
+#trackState{color:var(--blue)}
+@media(max-width:740px){.trackBody{grid-template-columns:1fr}}
+:root[data-preset=split] #panel.one #motion>svg{max-height:55dvh}
+:root[data-preset=split] #panel.one #readout{padding:.55em;gap:.45em}
+:root[data-preset=phone] main{max-width:540px}
+:root[data-preset=phone] #panel.one #motion>svg{max-height:48dvh}
+:root[data-preset=phone] #energy{grid-template-columns:1fr}
+:root[data-preset=phone] .trackBody{grid-template-columns:1fr}
+:root[data-preset=phone] #panel.one #readout{grid-template-columns:repeat(2,minmax(0,1fr))}
+:root[data-preset=phone] #panel.one #readout .overview-soc{grid-column:1/-1}
