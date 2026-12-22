@@ -24,8 +24,9 @@ function drawTrack(d){
   $('trackTitle').textContent=tr('Relative movement','Relativ bevegelse')+(trackOrigin?' · '+tr('Tracking','Sporer'):'')
   panel.ontoggle=()=>{if(panel.open)drawTrack(dockData||{})}
   if(!panel.open)return
-  const valid=Number.isFinite(d.position?.latitude)&&Number.isFinite(d.position?.longitude)&&
-    Number.isFinite(d.heading)&&Number.isFinite(d.headingAge)&&d.headingAge<=3
+  const hasPosition=Number.isFinite(d.position?.latitude)&&Number.isFinite(d.position?.longitude)
+  const hasHeading=Number.isFinite(d.heading)&&Number.isFinite(d.headingAge)&&d.headingAge<=3
+  const valid=hasPosition&&hasHeading
   const fix=valid?{...d.position,heading:d.heading}:null
   const start=$('trackStart')
   start.disabled=!valid
@@ -52,7 +53,8 @@ function drawTrack(d){
     <g transform="translate(${x} ${y}) rotate(${move?.turn||0})">${boat}<circle r="3" fill="var(--blue)" stroke="#081521"/></g>`:''}
     <path d="M-149 140v5h40v-5" fill="none" stroke="var(--ink)"/>
     <text x="-129" y="136" text-anchor="middle" fill="var(--ink)" font-size="11">${step} m</text></svg>`
-  $('trackState').textContent=!valid?tr('Waiting for GPS and heading','Venter på GPS og kompass'):
+  const missing=[!hasPosition&&tr('GPS position','GPS-posisjon'),!hasHeading&&tr('true heading','sann kompasskurs')].filter(Boolean)
+  $('trackState').textContent=!valid?tr('Waiting for ','Venter på ')+missing.join(tr(' and ',' og ')):
     trackOrigin?tr('Initial bow','Baug ved start')+' · '+fmt(trackOrigin.heading,0)+'°':tr('Ready · bow up','Klar · baug opp')
   const rows=$('trackNumbers')
   rows.replaceChildren()

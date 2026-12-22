@@ -1150,3 +1150,89 @@ test('Buddy projects both vessels five minutes forward and suppresses old fixes'
   send(radar.own,131,2)
   assert.equal(read(131),undefined)
 })
+
+test('Buddy reports the median time between distinct received position fixes',()=>{
+  const radar=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const buddy=radar.targets.get('other')
+  const pos={latitude:0,longitude:0}
+  const position=(at,receivedAt)=>radar.input(buddy,'navigation.position',pos,at,receivedAt)
+  position(100,101)
+  position(100,103)
+  position(104,107)
+  position(108,115)
+  position(112,129)
+  assert.equal(radar.read(129).boats[0].positionInterval,8)
+  assert.equal(radar.read(190).boats[0].positionInterval,undefined)
+  position(195,196)
+  assert.equal(radar.read(196).boats[0].positionInterval,undefined)
+})
+
+test('Buddy aligns parallel boats between GPS and P2P updates without changing measured fixes',()=>{
+  const radar=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const buddy=radar.targets.get('other')
+  function send(target,t,m){
+    radar.input(target,'navigation.position',point(m),t)
+    radar.input(target,'navigation.speedOverGround',5,t)
+    radar.input(target,'navigation.courseOverGroundTrue',0,t)
+  }
+  for(let i=0;i<120;i++){
+    const t=i/4
+    if(i%4===0)send(radar.own,t,5*t)
+    if(i%40===0)send(buddy,t,100+5*t)
+    assert.ok(Math.abs(radar.read(t).boats[0].distance-100)<.001)
+  }
+  assert.deepEqual(radar.own.pos.value,point(145))
+  assert.equal(Math.round(radar.read(33).boats[0].distance),105)
+  assert.equal(radar.read(40).boats[0].distance,undefined)
+})
+
+function radarDisplay(){
+  const context={localStorage:{}}
+  require('node:vm').runInNewContext(fs.readFileSync(require.resolve('./public/radar.js'),'utf8'),context)
+  return context
+}
+
+test('Buddy display at 0.5 Hz uses relative motion and blends GPS corrections without accumulating drift',()=>{
+  const {radarTrack,radarPoint}=radarDisplay()
+  const radar=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const buddy=radar.targets.get('other')
+  function send(target,t,m,speed){
+    radar.input(target,'navigation.position',point(m),t)
+    radar.input(target,'navigation.speedOverGround',speed,t)
+    radar.input(target,'navigation.courseOverGroundTrue',0,t)
+  }
+  send(radar.own,0,0,3)
+  send(buddy,0,100,5)
+  const first=radar.read(.75)
+  const a=radarTrack(first.boats[0],first,.75,null,true)
+  for(let i=0;i<=120;i++){
+    const t=.75+i/60
+    assert.ok(Math.abs(radarPoint(a,t).y+100+2*t)<.001)
+  }
+  send(radar.own,2,6,3)
+  send(buddy,2,114,5)
+  const second=radar.read(2.75)
+  assert.equal(second.boats[0].positionHz,.5)
+  const b=radarTrack(second.boats[0],second,2.75,a,true)
+  assert.equal(radarPoint(b,2.75).y,radarPoint(a,2.75).y)
+  assert.ok(Math.abs(radarPoint(b,4.55).y+113.1)<.001)
+  assert.equal(radarPoint(b,12).y,radarPoint(b,5).y)
+  const jump=radarTrack({...second.boats[0],distance:200},second,2.75,a,true)
+  assert.equal(radarPoint(jump,2.75).y,-200)
+  const still=radarTrack(second.boats[0],second,2.75,a,false)
+  assert.equal(radarPoint(still,4).y,still.y)
+  assert.equal(radar.read(9).boats[0].positionHz,undefined)
+  assert.equal(radar.read(9).boats[0].motionSeconds,0)
+})
+
+test('Buddy heading filter crosses north on the short arc and follows large turns immediately',()=>{
+  const {stableHeading,rangeScale}=radarDisplay()
+  assert.equal(stableHeading(30,30.4),30)
+  assert.ok(stableHeading(359,1)>359.5)
+  assert.ok(stableHeading(1,359)<.5)
+  assert.equal(stableHeading(359,20),20)
+  assert.equal(stableHeading(0,null),null)
+  assert.equal(rangeScale(101,100),200)
+  assert.equal(rangeScale(99,200),200)
+  assert.equal(rangeScale(85,200),100)
+})

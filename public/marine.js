@@ -38,7 +38,7 @@ function marineForm(){
  select('diesel',tr('Fuel arc','Dieselbue'),{average:tr('Trip average','Tursnitt'),...choices,...off})+'</details>'+
  '<details><summary>'+tr('Graphs and scales','Grafer og skalaer')+'</summary>'+
  check('sogGraph',tr('Speed / RPM graph','Farts- / RPM-graf'))+check('fuelGraph',tr('Fuel graph','Forbruksgraf'))+
- check('autoRpm',tr('Automatic RPM scale · 2000+','Automatisk RPM-skala · 2000+'))+
+ check('autoRpm',tr('Automatic RPM scale','Automatisk RPM-skala'))+
  check('classic',tr('Use server speed scale','Bruk serverens fartsskala'))+'</details></details>'+
  '<details><summary>'+tr('Fuel','Drivstoff')+'</summary>'+
  (fuel?.count?'<p>'+tr('Diesel tanks','Dieseltanker')+' · '+fuel.count+' · '+(fuel.source==='Loggbok'?'Loggbok':'Signal K')+'</p>':
@@ -137,7 +137,9 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  const interval=max<=12?2:max<=20?3:max<=30?4:max<=50?5:Math.ceil(max/80)*10
  const zoomed=rpm&&max<d.rpmMax
  const labels=speed?[0]:Array.from({length:rpm?5:6},(_,i)=>max*i/(rpm?4:5))
- if(rpm&&max>2000){
+ if(zoomed&&d.baltic){
+   labels.splice(0,labels.length,0,250,500,750,1000,1250,1500,max)
+ }else if(rpm&&max>2000){
    labels.length=0
    const step=max<=4500?500:Math.ceil(max/4000)*500
    for(let n=0;n<=max-step*.75;n+=step)labels.push(n)
@@ -166,6 +168,10 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
    const tick=fmt(n,Number.isInteger(n)?0:1)+(continuation?'+':'')
    svg+=txt(y+4,tick,mark?15:rpm?10.5:12,continuation?color:mark?gold:'var(--ink)',x)
    if(mark)svg+=line(a,138,143,gold,3)
+ }
+ if(rpm&&d.baltic&&max>=1600){
+   const label=tr('Economical cruising · 1600 RPM','Økonomisk marsjfart · 1600 RPM')
+   svg+='<g aria-label="'+label+'"><title>'+label+'</title>'+line(angle(1600),139,145,'var(--sea,#3398ef)',3)+'</g>'
  }
  svg+='</g>'
  if(!pair&&Number.isFinite(value))svg+='<g class="scaleNeedle">'+line(angle(value),106,135,'var(--ink)',4)+'</g>'
@@ -213,19 +219,19 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  return '<svg text-anchor="middle" viewBox="'+(single?'-22 4 344 ':'0 4 300 ')+(sub?284:single?258:237)+'">'+svg+'</svg>'
 }
 let fullRpmScale=false
-function rpmScale(motors,limit){
- if(!marine.autoRpm||limit<=2000){
+function rpmScale(motors,limit,low=2000){
+ if(!marine.autoRpm||limit<=low){
    fullRpmScale=false
    return limit
  }
  const readings=motors.map(m=>m.value).filter(Number.isFinite)
  if(readings.length){
    const peak=Math.max(...readings)
-   // Small deadband keeps the scale stable when the engine hovers around 2000.
-   if(peak>2000)fullRpmScale=true
-   else if(peak<1950)fullRpmScale=false
+   // Small deadband keeps the scale stable when the engine hovers around the threshold.
+   if(peak>low)fullRpmScale=true
+   else if(peak<low-50)fullRpmScale=false
  }
- return fullRpmScale?limit:2000
+ return fullRpmScale?limit:low
 }
 let previousScale
 function easeScale(node,max,values){
@@ -275,7 +281,9 @@ function marineGauges(r,unit){
  }
  d.speedMax=max
  d.rpmMax=Math.max(1,...entries.map(([,m])=>m.maxRPM||3800))
- const rpmLimit=rpmScale(motors,d.rpmMax)
+ const profile=data.profile||{}
+ d.baltic=/\bbaltic\b/i.test(profile.boatModel||'')||/^fomle$/i.test(profile.boatName||'')
+ const rpmLimit=rpmScale(motors,d.rpmMax,d.baltic?1800:2000)
  if(rpmMode)max=rpmLimit
  const motion=$('motion'),diesel=$('diesel')
  motion.classList.add('custom')

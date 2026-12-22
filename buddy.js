@@ -71,19 +71,20 @@ class Radar{
       app.subscriptionmanager.subscribe({context,sourcePolicy:'all',subscribe:['navigation.position','navigation.speedOverGround','navigation.courseOverGroundTrue','propulsion.*.revolutions','name'].map(path=>({path,policy:'instant'}))},
         unsubs,e=>app.setPluginError(String(e)),delta=>{
           if(delta.context!==context)return
+          const receivedAt=now()
           for(const u of delta.updates||[]){
             if(!p2p(u))continue
             const at=Date.parse(u.timestamp)/1000
             if(!Number.isFinite(at)||at>now()+3||at<now()-60)continue
             for(const {path,value} of u.values||[]){
               if(path==='name'&&typeof value==='string')target.receivedName=value.slice(0,64)
-              else this.input(target,path,value,at)
+              else this.input(target,path,value,at,receivedAt)
             }
           }
         })
     }
   }
-  input(target,path,v,at){
+  input(target,path,v,at,receivedAt=at){
     const engine=/^propulsion\.([a-zA-Z0-9_-]{1,64})\.revolutions$/.exec(path)?.[1]
     if(engine&&target.rpm){
       if((target.rpm.has(engine)||target.rpm.size<16)&&!(at<target.rpm.get(engine)?.at))
@@ -93,6 +94,12 @@ class Radar{
     const field={'navigation.position':'pos','navigation.headingTrue':'heading','navigation.courseOverGroundTrue':'course','navigation.speedOverGround':'speed'}[path]
     if(!field||at<target[field]?.at)return
     const value=field==='pos'?(valid(v)?v:null):Number.isFinite(v)&&v>=0?(field==='speed'?v*3600/1852:v/rad%360):null
+    if(target!==this.own&&field==='pos'&&value&&(!target.pos||at>target.pos.at)){
+      const interval=receivedAt-target.positionReceivedAt
+      if(interval>60)target.positionIntervals=[]
+      else if(interval>0)target.positionIntervals=[...(target.positionIntervals||[]).slice(-4),interval]
+      target.positionReceivedAt=receivedAt
+    }
     target[field]={value,at}
     if(target===this.own&&field==='pos'){
       if(!value){this.track=[];return}
@@ -116,21 +123,39 @@ class Radar{
     const own=fresh(this.own.pos,10)
     const ownSpeed=fresh(this.own.speed,10)
     const ownCourse=ownSpeed>.5?fresh(this.own.course,10):null
+    // Align normal GPS sampling lag with the P2P estimate without extending a dropout.
+    const ownLimit=3 // One GPS sampling interval plus the two-second dashboard refresh.
+    const ownLag=own?Math.max(0,t-this.own.pos.at):0
+    const ownAligned=ownCourse!=null&&Math.abs(this.own.course.at-this.own.pos.at)<=2
+      &&Math.abs(this.own.speed.at-this.own.pos.at)<=2
+    const ownNow=ownLag>0&&ownAligned?project(own,ownSpeed,ownCourse,Math.min(ownLimit,ownLag)):own
     const boats=Array.from(this.targets.values(),b=>{
       const age=b.pos?Math.max(0,Math.round(t-b.pos.at)):null
       const h=b.history
       while(h.length&&h[0].at<t-120)h.shift()
       const rpm=Array.from(b.rpm,([id,sample])=>({id,value:fresh(sample,60)})).filter(x=>x.value!=null)
       const info={rpm,rangeHistory:h.map(p=>[p.at-t,p.distance]),id:b.id,name:b.name||b.receivedName||b.id.replace(/^urn:mrn:imo:mmsi:/,''),model:b.model,age}
+      const intervals=(b.positionIntervals||[]).slice().sort((a,b)=>a-b)
+      if(intervals.length&&t-b.positionReceivedAt<=60){
+        const duration=intervals.reduce((sum,n)=>sum+n,0)
+        if(t-b.positionReceivedAt<=Math.max(5,3*duration/intervals.length))
+          info.positionHz=intervals.length/duration
+        const mid=Math.floor(intervals.length/2)
+        info.positionInterval=(intervals[mid]+intervals[Math.floor((intervals.length-1)/2)])/2
+      }
       const pos=fresh(b.pos,60)
       if(!own||!pos)return info
-      const fix=relative(own,pos)
+      const fix=relative(ownNow,pos)
       const speed=fresh(b.speed,60)
       const course=speed>.5?fresh(b.course,60):null
       const elapsed=Math.max(0,t-b.pos.at)
       const courseAligned=course!=null&&Math.abs(b.course.at-b.pos.at)<=5
-      const estimate=courseAligned&&elapsed>0&&Math.abs(b.speed.at-b.pos.at)<=5
-      const predicted=estimate?relative(own,project(pos,speed,course,Math.min(30,elapsed))):fix
+      const canProject=courseAligned&&Math.abs(b.speed.at-b.pos.at)<=5
+      const estimate=canProject&&elapsed>0
+      // Stop both display vectors together if either moving fix reaches its limit.
+      if((canProject||speed===0)&&(ownAligned||ownSpeed===0))
+        info.motionSeconds=Math.max(0,Math.min(2.25,30-elapsed,ownLimit-ownLag))
+      const predicted=estimate?relative(ownNow,project(pos,speed,course,Math.min(30,elapsed))):fix
       // Project both vessels from their own fixes. Keep this separate from measured history.
       const aligned=elapsed<=30&&speed!=null&&Math.abs(b.speed.at-b.pos.at)<=5
       if(aligned&&ownSpeed!=null&&(speed===0||courseAligned)
