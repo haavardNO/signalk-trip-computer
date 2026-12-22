@@ -754,6 +754,7 @@ function drawDock(){
     drawDock()
   }
   drawTrack(d)
+  drawBuddyDock(d.buddies)
   const voltageLabel=side=>side==='port'?tr('Alternator · port','Dynamo · babord'):
     side==='starboard'?tr('Alternator · starboard','Dynamo · styrbord'):tr('Start battery','Startbatteri')
   q('[data-out="charge"]').previousElementSibling.textContent=tr('DC current','DC-strøm')

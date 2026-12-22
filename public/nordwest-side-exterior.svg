@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 300" width="750" height="300" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="h" x2=".09" y2="1"><stop stop-color="#ffffff"/><stop offset=".36" stop-color="#e5edf1"/><stop offset=".41" stop-color="#a8bcc9"/><stop offset=".48" stop-color="#cedbe1"/><stop offset="1" stop-color="#7691a7"/></linearGradient>
+<linearGradient id="g" x2=".3" y2="1"><stop stop-color="#08162b"/><stop offset=".6" stop-color="#284762"/><stop offset=".63" stop-color="#56768c"/><stop offset="1" stop-color="#10263d"/></linearGradient>
+<linearGradient id="u" x2="0" y2="1"><stop stop-color="#40718b"/><stop offset="1" stop-color="#112b41"/></linearGradient>
+<linearGradient id="metal"><stop stop-color="#597582"/><stop offset=".5" stop-color="#e9f7ff"/><stop offset="1" stop-color="#678798"/></linearGradient>
+</defs>
+<title>Fredli · NordWest Coupé · Volvo Penta IPS</title>
+<defs><g id="ips">
+<path fill="url(#metal)" stroke="#84aabe" d="M-12 0H14L6 25L11 32L-4 37L-9 27Z"/>
+<path fill="#557c90" stroke="#bed4db" d="M-16 29Q-4 21 20 28V35L-2 36Z"/>
+<path fill="#d4a76a" d="M19 31Q9 8 20 12L24 30Q34 53 23 50ZM29 32Q39 7 29 12L25 30Q15 54 26 50Z"/>
+<path stroke="#ffe1a2" stroke-width="5" d="M18 32H33"/></g></defs>
+<use href="#ips" transform="translate(191 229) scale(.88)" opacity=".65"/>
+<use href="#ips" transform="translate(137 235)"/>
+<path fill="url(#u)" stroke="#719eb2" d="M66 214H606Q578 247 408 245L69 236Z"/>
+<path fill="url(#h)" stroke="#91a9b9" d="M66 215Q70 178 101 152L124 143Q394 114 671 140L727 140L724 145H682L605 216Z"/>
+<path fill="#0d2239" d="M65 206Q361 214 614 207L605 216H63ZM93 156Q389 129 721 141V146Q389 135 90 162Z"/>
+<path fill="#ebf4f8" d="M8 196H133L130 201H12Z"/><path stroke="#ae7754" stroke-width="3" d="M12 194H114"/>
+<path fill="#101e35" stroke="#54758a" stroke-width="2" d="M101 149L129 79L197 76L187 146Z"/>
+<path fill="url(#g)" d="M114 137L134 89H149L142 136ZM149 136L156 89H175L179 138Z"/>
+<path fill="url(#h)" d="M170 142L159 81Q182 47 327 52Q389 53 423 80L467 111L596 126L648 136L177 149Z"/>
+<path fill="url(#g)" stroke="#102039" stroke-width="4" d="M181 98Q215 68 363 79L419 83L459 111L175 120Z"/>
+<path stroke="#a5becb" stroke-width="3" d="M302 78L297 115M352 79L363 114M380 80L414 112"/>
+<path fill="url(#h)" d="M150 72Q180 48 313 52Q401 52 427 83Q230 63 205 104L164 126L185 93Z"/>
+<path fill="#926647" d="M169 122L488 111L483 115L169 126Z"/>
+<path fill="#e2ebf0" d="M261 54L268 44H291V54ZM275 40L272 27Q287 22 307 27L304 40Z"/>
+<path stroke="#a5bdc9" stroke-width="3" fill="none" d="M266 49L274 32V5M274 21H282M114 146L231 84Q425 78 682 92Q708 94 653 139M164 118L689 104M215 90L240 133M315 84L344 126M409 84L442 123M524 86L561 126M666 92L629 132"/>
+<g fill="#0b2134" stroke="#f2f5fa" stroke-width="2"><ellipse cx="260" cy="163" rx="15" ry="7"/><ellipse cx="367" cy="159" rx="16" ry="7"/><ellipse cx="543" cy="155" rx="17" ry="7"/></g>
+<rect x="104" y="162" width="51" height="13" rx="7" fill="#32495c"/><path stroke="#9cb2bf" d="M109 166H149M109 170H149"/>
+</svg>

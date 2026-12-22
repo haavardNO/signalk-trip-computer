@@ -1,5 +1,6 @@
 'use strict'
 const rad=Math.PI/180
+const ownOrientationMaxAge=20
 const valid=p=>Number.isFinite(p?.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180
 function relative(a,b){
   const p=a.latitude*rad,q=b.latitude*rad,l=(b.longitude-a.longitude)*rad
@@ -50,6 +51,15 @@ function buddySchema(app,items){
   if(ids.length)oneOf.push({properties:{detected:{enum:ids}}})
   return {type:'object',properties:{detected,...common},dependencies:{detected:{oneOf}}}
 }
+const dockSensors=new Map([
+  ['environment.depth.belowTransducer','depth'],
+  ['environment.depth.belowKeel','keel'],
+  ['environment.wind.angleTrueWater','trueAngle'],
+  ['environment.wind.angleApparent','apparentAngle'],
+  ['environment.wind.speedTrue','wind'],
+  ['environment.wind.speedApparent','apparent'],
+  ['environment.water.temperature','water']
+])
 class Radar{
   constructor(list,self){
     this.own={}
@@ -68,7 +78,7 @@ class Radar{
         const name=app.getPath?.('vessels.'+key+'.name')
         target.name=typeof name==='string'?name:''
       }
-      app.subscriptionmanager.subscribe({context,sourcePolicy:'all',subscribe:['navigation.position','navigation.speedOverGround','navigation.courseOverGroundTrue','propulsion.*.revolutions','name'].map(path=>({path,policy:'instant'}))},
+      app.subscriptionmanager.subscribe({context,sourcePolicy:'all',subscribe:['navigation.position','navigation.speedOverGround','navigation.courseOverGroundTrue','propulsion.*.revolutions','name',...dockSensors.keys()].map(path=>({path,policy:'instant'}))},
         unsubs,e=>app.setPluginError(String(e)),delta=>{
           if(delta.context!==context)return
           const receivedAt=now()
@@ -85,6 +95,20 @@ class Radar{
     }
   }
   input(target,path,v,at,receivedAt=at){
+    const sensor=dockSensors.get(path)
+    if(sensor){
+      if(at<target[sensor]?.at)return
+      const angle=sensor.endsWith('Angle')
+      const validReading=Number.isFinite(v)&&(angle?Math.abs(v)<=2*Math.PI:v>=0)
+      target[sensor]={at,value:validReading?v:null}
+      if(validReading&&(sensor==='depth'||sensor==='keel')){
+        const points=target[sensor+'History']??=[]
+        if(points.at(-1)?.at===at)points.pop()
+        points.push({at,value:v})
+        while(points.length>900||points[0].at<at-90)points.shift()
+      }
+      return
+    }
     const engine=/^propulsion\.([a-zA-Z0-9_-]{1,64})\.revolutions$/.exec(path)?.[1]
     if(engine&&target.rpm){
       if((target.rpm.has(engine)||target.rpm.size<16)&&!(at<target.rpm.get(engine)?.at))
@@ -94,6 +118,10 @@ class Radar{
     const field={'navigation.position':'pos','navigation.headingTrue':'heading','navigation.courseOverGroundTrue':'course','navigation.speedOverGround':'speed'}[path]
     if(!field||at<target[field]?.at)return
     const value=field==='pos'?(valid(v)?v:null):Number.isFinite(v)&&v>=0?(field==='speed'?v*3600/1852:v/rad%360):null
+    if(target!==this.own&&field==='speed'){
+      if(value==null||value>.3)target.stillSince=null
+      else if(target.stillSince==null||at-target.speed.at>15)target.stillSince=at
+    }
     if(target!==this.own&&field==='pos'&&value&&(!target.pos||at>target.pos.at)){
       const interval=receivedAt-target.positionReceivedAt
       if(interval>60)target.positionIntervals=[]
@@ -118,15 +146,41 @@ class Radar{
     }
     return [a,b].find(p=>p&&Math.abs(at-p.at)<=1)?.value
   }
+  dock(t){
+    return Array.from(this.targets.values(),b=>{
+      const sample=key=>{
+        const m=b[key]
+        if(m?.value==null||t-m.at>15)return null
+        return {value:m.value,at:m.at,age:Math.max(0,Math.round(t-m.at))}
+      }
+      const keel=sample('keel')
+      const depth=keel||sample('depth')
+      const history=keel?b.keelHistory:b.depthHistory
+      const depths=depth?history.filter(p=>p.at>=t-90).map(p=>[p.at-t,p.value]):[]
+      const speed=sample('speed')
+      const stationary=speed&&b.stillSince!=null&&speed.at-b.stillSince>=30
+      const trueWind=sample('wind')
+      const wind=trueWind||sample('apparent')
+      const angle=sample(trueWind?'trueAngle':'apparentAngle')
+      const windFrom=wind?.value>0&&angle&&Math.abs(wind.at-angle.at)<=5
+        ?(angle.value/rad+360)%360:null
+      const pos=sample('pos')
+      const paired=pos&&this.ownAt(pos.at)
+      const range=paired?relative(paired,pos.value).distance:null
+      return {id:b.id,name:b.name||b.receivedName||b.id,model:b.model,
+        depth,depths,underKeel:!!keel,wind,windFrom,trueWind:!!trueWind,
+        water:sample('water'),speed,stationary,range,fixAge:pos?.age}
+    })
+  }
   read(t){
     const fresh=(m,ttl)=>m&&t-m.at<=ttl?m.value:null
     const own=fresh(this.own.pos,10)
     const ownSpeed=fresh(this.own.speed,10)
-    const ownCourse=ownSpeed>.5?fresh(this.own.course,10):null
+    const ownCourse=ownSpeed>.5?fresh(this.own.course,ownOrientationMaxAge):null
     // Align normal GPS sampling lag with the P2P estimate without extending a dropout.
     const ownLimit=3 // One GPS sampling interval plus the two-second dashboard refresh.
     const ownLag=own?Math.max(0,t-this.own.pos.at):0
-    const ownAligned=ownCourse!=null&&Math.abs(this.own.course.at-this.own.pos.at)<=2
+    const ownAligned=own!=null&&ownCourse!=null&&Math.abs(this.own.course.at-this.own.pos.at)<=2
       &&Math.abs(this.own.speed.at-this.own.pos.at)<=2
     const ownNow=ownLag>0&&ownAligned?project(own,ownSpeed,ownCourse,Math.min(ownLimit,ownLag)):own
     const boats=Array.from(this.targets.values(),b=>{
@@ -177,7 +231,7 @@ class Radar{
       return {...info,...predicted,speed,course,trend,rate,span,speedDiff,courseDiff,estimated:estimate,held:elapsed>30,
         fix:estimate?fix:undefined}
     })
-    return {own:!!own,speed:ownSpeed,course:ownCourse,heading:fresh(this.own.heading,10),boats}
+    return {own:!!own,speed:ownSpeed,course:ownCourse,heading:fresh(this.own.heading,ownOrientationMaxAge),boats}
   }
 }
 module.exports={Radar,relative,discover,buddySchema}

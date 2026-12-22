@@ -4,7 +4,10 @@ const overviewArc={mode:'angle',band:null}
 const marine={autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
 const splitView=matchMedia('(max-width: 560px)')
 let screenPreset=localStorage.tcPreset||'auto'
+const centerWidths={'60':'60 %','70':'70 %','75':'75 %','85':'85 %','100':'100 %'}
 function applyPreset(){
+ const width=Number(localStorage.tcCenterWidth)
+ document.documentElement.style.setProperty('--center-width',((width in centerWidths?width:100)*.95/2.95)+'%')
  document.documentElement.dataset.preset=screenPreset
 }
 applyPreset()
@@ -31,6 +34,7 @@ function marineForm(){
  $('marineSettings').innerHTML='<details open><summary>'+tr('Instruments','Instrumenter')+'</summary>'+
  field('preset',tr('Display profile','Skjermprofil'),presets,screenPreset)+
  field('screen',tr('Gauge count','Antall klokker'),modes,marine.single?'one':marine.autoSplit?'auto':'two')+
+ field('centerWidth',tr('Centre width · two gauges','Midtfelt · to klokker'),centerWidths,localStorage.tcCenterWidth||'100')+
  '<div id="layoutSlot"></div>'+
  '<details><summary>'+tr('Gauge fields','Instrumentfelt')+'</summary>'+
  select('bottom',tr('Lower arc','Nedre bue'),{auto:tr('Auto · rudder / load','Auto · ror / belastning'),angle:tr('Rudder / IPS','Ror / IPS'),...choices,...off})+
@@ -54,6 +58,7 @@ function marineForm(){
 }
 function saveMarine(){
  screenPreset=$('opt-preset').value
+ localStorage.tcCenterWidth=$('opt-centerWidth').value
  localStorage.tcPreset=screenPreset
  applyPreset()
  if($('opt-tankCount'))marine.twoTanks=$('opt-tankCount').value==='2'

@@ -256,7 +256,7 @@ module.exports=app=>{
       const t=now(), twin=!!computer.c.twin
       const first=computer.read('load',t), second=twin?computer.read('load2',t):first
       const load=first==null||second==null?null:50*(first+second)
-      return res.set('Cache-Control','no-store').json({...dock.read(t),
+      return res.set('Cache-Control','no-store').json({...dock.read(t),buddies:radar.dock(t),
         position:radar.own.pos&&t-radar.own.pos.at<=3?radar.own.pos.value:null,
         headingAge:radar.own.heading?t-radar.own.heading.at:null,
         heading:radar.own.heading&&t-radar.own.heading.at<=10?radar.own.heading.value:null,load,twin,loadEstimated:computer.loadReading('',t)?.estimated||(twin&&computer.loadReading('2',t)?.estimated),motorLoads:(twin?['','2']:['']).map(suffix=>{

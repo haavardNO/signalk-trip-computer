@@ -8,11 +8,11 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=6082">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=6082">
-<script src="marine.js?v=6083" defer></script>
-<script src="radar.js?v=6085" defer></script>
+<link rel="stylesheet" href="marine.css?v=6102">
+<script src="marine.js?v=6101" defer></script>
+<script src="radar.js?v=6103" defer></script>
 <script src="track.js?v=6083" defer></script>
-<script src="app.js?v=6082" defer></script>
+<script src="app.js?v=6101" defer></script>
 </head>
 <body>
 <header id="toolbar">
@@ -58,6 +58,13 @@
 </section>
 <div class="wind-controls"><button type="button" id="windPlay"></button><input id="windSeek" type="range" min="0" max="0" value="0" aria-label="Varseltid"></div>
 <p id="windStatus"></p>
+</details>
+<details class="dock-wind" id="buddyDock" hidden>
+<summary>Buddy Dock <span id="buddySummary"></span></summary>
+<div class="buddyLayout">
+<div><div id="buddySonar"></div><div id="buddyTrend"></div></div>
+<div><select id="buddyChoice" aria-label="Buddy"></select><div id="buddyReadings"></div></div>
+</div>
 </details>
 <details class="dock-wind" id="trackPanel">
 <summary id="trackTitle">Relativ bevegelse</summary>

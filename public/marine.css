@@ -213,3 +213,25 @@ main{touch-action:pan-y pinch-zoom}
 :root[data-preset=phone] .trackBody{grid-template-columns:1fr}
 :root[data-preset=phone] #panel.one #readout{grid-template-columns:repeat(2,minmax(0,1fr))}
 :root[data-preset=phone] #panel.one #readout .overview-soc{grid-column:1/-1}
+
+@media(min-width:741px) and (orientation:landscape){
+ #panel:not(.one){grid-template-columns:minmax(0,1fr) max(190px,var(--center-width,32.2%)) minmax(0,1fr)}
+ #panel:not(.one) #readout{container-type:inline-size;min-width:0}
+ #panel:not(.one) .distance{font-size:min(5.6vw,23cqw,92px)}
+ @container (max-width:255px){
+   #readout .metric{font-size:clamp(12px,6cqw,16px);flex-wrap:wrap}
+   #readout .elapsed{font-size:11cqw}
+ }
+}
+#buddySummary{color:var(--muted);font-size:.88em}
+.buddyLayout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:center;gap:1em;margin-top:1em}
+#buddySonar svg{display:block;width:100%;max-height:320px;background:var(--inner);border-radius:var(--r)}
+#buddyChoice{width:100%;padding:.6em;background:var(--inner);color:var(--ink);border:1px solid var(--line);border-radius:.6em}
+#buddyReadings>div{display:flex;justify-content:space-between;align-items:center;gap:.5em;padding:.8em 0;border-bottom:1px solid var(--line);color:var(--muted)}
+#buddyReadings strong{color:var(--ink);font-size:1.35em;white-space:nowrap}
+#buddyReadings>div:first-child strong{color:var(--blue)}
+@media(max-width:740px){.buddyLayout{grid-template-columns:1fr;gap:.5em}}
+#buddyTrend>div{display:flex;justify-content:space-between;color:var(--muted);font-size:.84em;gap:.4em;flex-wrap:wrap}
+#buddyTrend>div:first-child{margin-top:.8em}
+#buddyTrend b{color:var(--ink)}
+#buddyTrend svg{display:block;width:100%}

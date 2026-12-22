@@ -221,3 +221,80 @@ function drawRangeHistory(list,points,color){
    <text x="42" y="83">−2 min</text><text x="260" y="83" text-anchor="end">${tr('Now','Nå')}</text></g>
   </svg>`)
 }
+
+function demoDepth(last){
+ return [5.8,5.6,5.1,4.3,3.6,3.1,3.4,4.2,4.7,last].map((m,i)=>[-90+i*10,m])
+}
+const dockExamples=[
+ {id:'1',name:'Fredli',model:'NordWest',depth:{value:4.6,age:2},depths:demoDepth(4.6),windFrom:55,speed:{value:1.2},wind:{value:3.8},trueWind:true,water:{value:18.1+273.15},range:86,fixAge:2},
+ {id:'2',name:'Fomle',model:'Scand',depth:{value:3.2,age:1},depths:demoDepth(3.2),speed:{value:0},stationary:true,range:54,fixAge:1}
+]
+function drawBuddyDock(boats){
+ if(demo)boats=dockExamples
+ const panel=$('buddyDock')
+ panel.hidden=!boats?.length
+ if(panel.hidden)return
+ const choice=$('buddyChoice')
+ const name=b=>b.name+(b.model&&b.model!=='Generic'?' · '+b.model:'')
+ if(boats.length!==choice.length||boats.some((b,i)=>choice[i].value!==b.id||choice[i].text!==name(b)))
+   choice.replaceChildren(...boats.map(b=>new Option(name(b),b.id)))
+ const b=boats.find(item=>item.id===chosenBuddy)||boats[0]
+ choice.value=b.id
+ choice.hidden=boats.length===1
+ choice.onchange=()=>{chosenBuddy=choice.value;drawBuddyDock(boats)}
+ const datum=b.underKeel?tr('Below keel','Under kjøl'):tr('Below transducer','Under giver')
+ const depth=b.depth?fmt(b.depth.value)+' m':'—'
+ $('buddySummary').textContent=' · '+name(b)+(b.depth?' · '+depth+' '+datum.toLowerCase():'')
+ panel.ontoggle=()=>{if(panel.open)drawBuddyDock(boats)}
+ if(!panel.open)return
+ const row=(label,value)=>'<div><span>'+label+'</span><strong>'+value+'</strong></div>'
+ const age=a=>' · '+a+' s'
+ const motion=b.stationary?tr('Stationary','Ligger stille'):
+   b.speed?.value<=.3?tr('Low speed','Lav fart'):tr('Moving','I bevegelse')
+ $('buddyReadings').innerHTML=
+   (b.speed?row(tr('Motion','Bevegelse'),motion):'')+
+   row(tr('Speed over ground','Fart over grunn'),b.speed?fmt(b.speed.value)+' kn':'—')+
+   row(tr('Range','Avstand')+(b.range!=null?age(b.fixAge):''),b.range==null?'—':fmt(b.range,0)+' m')+
+   (b.wind?row(b.trueWind?tr('True wind','Sann vind'):tr('Apparent wind','Relativ vind'),fmt(b.wind.value)+' m/s'):'')+
+   (b.water?row(tr('Water','Sjøtemperatur'),fmt(b.water.value-273.15)+' °C'):'')
+ const windArrow=Number.isFinite(b.windFrom)?`
+   <g transform="translate(28 26) scale(.76)" stroke="var(--blue)" fill="none">
+    <title>${tr('Wind from','Vind fra')} ${Math.round(b.windFrom)%360}° ${tr('relative to bow','relativt til baugen')}</title>
+    <circle r="26" opacity=".4"/>
+    <path d="M0 -10Q8 -4 5 9H-5Q-8 -4 0 -10" fill="var(--ink)" stroke="none"/>
+    <path transform="rotate(${b.windFrom})" d="M0 -29V-13M-5 -19L0 -13L5 -19" stroke-width="2.5" stroke-linecap="round"/>
+   </g>`:''
+ const side=b.model==='NordWest'?'nordwest':b.model==='Scand'?'fomle':null
+ const profile=side?`<image href="${side}-side-exterior.svg" x="10" y="1.6" width="300" height="120"/>`:
+   '<path fill="#edf6fa" d="M48 65H100L120 46H160L183 65L284 56L229 88H63Z"/><path fill="#183548" d="M116 60L125 50H158L171 60Z"/>'
+ const caption=b.depth?datum+age(b.depth.age):tr('Waiting for depth','Venter på dybde')
+ $('buddySonar').innerHTML=`<svg viewBox="0 0 320 204" role="img" aria-label="${caption} · ${depth}">
+ ${windArrow}<defs><linearGradient id="sounder" x2="0" y2="1"><stop stop-color="#31d7fb" stop-opacity=".38"/><stop offset="1" stop-color="#178edb" stop-opacity=".06"/></linearGradient></defs>
+ <path fill="#248bda" opacity=".09" d="M0 87H320V204H0Z"/>
+ ${profile}
+ <path stroke="var(--sea,#49beff)" d="M12 88H308"/>
+ ${b.depth?'<path fill="url(#sounder)" d="M160 102L70 196H250Z"/><path stroke="var(--blue)" opacity=".6" fill="none" d="M146 113Q160 122 174 113M139 119Q160 133 181 119M70 196H250"/>':''}
+ <g text-anchor="middle" fill="var(--ink)"><text x="160" y="156" font-size="35" font-weight="700">${depth}</text><text x="160" y="178" font-size="12">${caption}</text></g></svg>`
+ $('buddyTrend').innerHTML=buddyDepthTrend(b.depths||[],datum)
+}
+
+function buddyDepthTrend(points,datum){
+ if(!points.length)return ''
+ const values=points.map(p=>p[1])
+ const low=Math.min(...values)
+ const span=Math.max(.5,Math.max(...values)-low)
+ const minimum=Math.min(...points.filter(p=>p[0]>=-60).map(p=>p[1]))
+ let path=''
+ let previous=-Infinity
+ for(const [at,value] of points){
+   const x=4+(at+90)*392/90
+   const y=9+44*(value-low)/span
+   path+=(at-previous>15?'M':'L')+x.toFixed(1)+' '+y.toFixed(1)
+   previous=at
+ }
+ return `<div><span>${datum} · 90 s</span><b>Min · 60 s &nbsp; ${fmt(minimum)} m</b></div>
+ <svg viewBox="0 0 400 64" aria-hidden="true">
+ <path stroke="var(--line)" d="M4 9H396M4 31H396M4 53H396"/>
+ <path d="${path}" stroke="var(--sea,#49beff)" fill="none" stroke-linecap="round" stroke-width="2.4"/>
+ </svg><div><span>−90 s</span><span>−45 s</span><span>${tr('Now','Nå')}</span></div>`
+}

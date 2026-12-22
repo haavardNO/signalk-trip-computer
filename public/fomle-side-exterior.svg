@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 300" width="750" height="300" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="h" x2=".09" y2="1"><stop stop-color="#ffffff"/><stop offset=".36" stop-color="#e5edf1"/><stop offset=".41" stop-color="#a8bcc9"/><stop offset=".48" stop-color="#cedbe1"/><stop offset="1" stop-color="#7691a7"/></linearGradient>
+<linearGradient id="g" x2=".3" y2="1"><stop stop-color="#08162b"/><stop offset=".6" stop-color="#284762"/><stop offset=".63" stop-color="#56768c"/><stop offset="1" stop-color="#10263d"/></linearGradient>
+<linearGradient id="u" x2="0" y2="1"><stop stop-color="#40718b"/><stop offset="1" stop-color="#112b41"/></linearGradient>
+<linearGradient id="metal"><stop stop-color="#597582"/><stop offset=".5" stop-color="#e9f7ff"/><stop offset="1" stop-color="#678798"/></linearGradient>
+</defs>
+<title>Fomle · Scand Baltic · aksling og ror</title>
+<path fill="url(#u)" stroke="#7bafbd" d="M65 215H614Q588 255 516 256L161 268L120 261L117 236H65Z"/>
+<path stroke="#b5cbd3" stroke-width="4" fill="none" d="M131 251L98 259M169 267L120 281H83V232"/>
+<path fill="#7a9caf" stroke="#b5d0db" d="M62 245L91 239V275H62Z"/>
+<path fill="#e6b16c" d="M103 258Q89 229 102 243L107 258Q113 288 102 270Z"/>
+<path fill="url(#h)" stroke="#92a7b7" d="M62 217L69 158L695 141L612 217Z"/>
+<path fill="#102843" d="M63 202Q341 211 629 199L617 212L63 214ZM69 155L696 140L690 148L68 164Z"/>
+<path fill="#f7efdb" d="M25 205H192V212H25Z"/><path stroke="#b6865d" stroke-width="3" d="M27 204H191"/>
+<path fill="#eee9da" stroke="#a6b3bd" d="M68 159L75 121L207 107L258 70L370 49L442 97L528 106L576 133L728 136V141L69 155Z"/>
+<path fill="#162a42" d="M83 119L108 93L205 90L252 65L302 58L247 104Z"/>
+<path fill="url(#g)" stroke="#f6f4e9" stroke-width="4" d="M220 101L273 68L298 64L262 99ZM272 98L305 64L340 59L392 94ZM350 58L370 55L425 89L401 94Z"/>
+<path fill="url(#g)" stroke="#faf8ef" stroke-width="3" d="M332 132L358 112L439 111L431 137H401L392 132ZM449 136L471 111L503 115L477 136ZM487 136L511 117L529 136ZM540 133L549 121L571 132Z"/>
+<path fill="none" stroke="#b9cbd3" stroke-width="3" d="M60 199L71 133H149L174 112H650Q666 82 675 103V140M78 146L78 121H177V145M216 151V105L369 51L430 89M294 112V149M358 112V146M444 112V140M549 112L526 141M649 112L625 139M675 111H699L728 136M366 52L376 50L370 20H364"/>
+<path fill="#faf6e8" d="M80 117L211 104L260 96L441 93L524 104L529 109L256 104L210 113L80 125Z"/>
+<path fill="#13263b" d="M206 172L214 158H268L261 171Z"/>
+<g fill="url(#g)" stroke="#f8f6eb" stroke-width="2"><rect x="114" y="162" width="29" height="11" rx="6"/><rect x="148" y="161" width="29" height="11" rx="6"/><rect x="354" y="157" width="29" height="11" rx="6"/></g>
+</svg>

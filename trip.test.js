@@ -1225,6 +1225,24 @@ test('Buddy display at 0.5 Hz uses relative motion and blends GPS corrections wi
   assert.equal(radar.read(9).boats[0].motionSeconds,0)
 })
 
+test('Buddy keeps own heading and COG between ten-second reports and expires them after 20 seconds',()=>{
+  const radar=new (require('./buddy').Radar)([],'own')
+  const report=(at)=>{
+    radar.input(radar.own,'navigation.headingTrue',Math.PI,at)
+    radar.input(radar.own,'navigation.courseOverGroundTrue',Math.PI/2,at)
+  }
+  report(0)
+  radar.input(radar.own,'navigation.speedOverGround',3,10)
+  assert.equal(radar.read(10.02).heading,180)
+  assert.equal(radar.read(10.02).course,90)
+  report(10.03)
+  radar.input(radar.own,'navigation.speedOverGround',3,30)
+  assert.equal(radar.read(30.02).heading,180)
+  assert.equal(radar.read(30.02).course,90)
+  assert.equal(radar.read(30.04).heading,null)
+  assert.equal(radar.read(30.04).course,null)
+})
+
 test('Buddy heading filter crosses north on the short arc and follows large turns immediately',()=>{
   const {stableHeading,rangeScale}=radarDisplay()
   assert.equal(stableHeading(30,30.4),30)
@@ -1235,4 +1253,46 @@ test('Buddy heading filter crosses north on the short arc and follows large turn
   assert.equal(rangeScale(101,100),200)
   assert.equal(rangeScale(99,200),200)
   assert.equal(rangeScale(85,200),100)
+})
+
+test('Buddy Dock pairs position fixes, identifies depth and wind reference and expires measurements',()=>{
+  const radar=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const buddy=radar.targets.get('other')
+  const send=(path,value,at=10)=>radar.input(buddy,path,value,at)
+  radar.input(radar.own,'navigation.position',point(0),10)
+  radar.input(radar.own,'navigation.position',point(20),12)
+  send('navigation.position',point(100))
+  send('environment.depth.belowTransducer',4)
+  send('environment.wind.speedApparent',2)
+  const read=t=>radar.dock(t)[0]
+  assert.equal(Math.round(read(12).range),100)
+  assert.equal(read(12).depth.value,4)
+  assert.equal(read(12).trueWind,false)
+  send('environment.depth.belowKeel',3,12)
+  send('environment.wind.speedTrue',0,12)
+  assert.equal(read(13).underKeel,true)
+  assert.equal(read(13).depth.value,3)
+  assert.equal(read(13).wind.value,0)
+  assert.equal(read(28).depth,null)
+  assert.equal(read(28).range,null)
+  assert.equal(read(28).wind,null)
+})
+
+test('Buddy Dock keeps depth references separate and requires sustained low speed',()=>{
+  const r=new (require('./buddy').Radar)([{id:'other'}],'own')
+  const send=(path,v,t)=>r.input(r.targets.get('other'),path,v,t)
+  const read=t=>r.dock(t)[0]
+  for(const t of [0,10,20,30])send('navigation.speedOverGround',.1,t)
+  assert.equal(read(30).stationary,true)
+  send('navigation.speedOverGround',.1,50)
+  assert.equal(read(50).stationary,false)
+  send('environment.wind.angleApparent',-Math.PI/2,100)
+  send('environment.wind.speedApparent',4,100)
+  assert.equal(read(100).windFrom,270)
+  send('environment.wind.speedTrue',5,100)
+  assert.equal(read(100).windFrom,null)
+  for(const t of [0,20,60,100])send('environment.depth.belowTransducer',t/10,t)
+  assert.deepEqual(read(100).depths,[[-80,2],[-40,6],[0,10]])
+  send('environment.depth.belowKeel',8,100)
+  assert.deepEqual(read(100).depths,[[0,8]])
 })
