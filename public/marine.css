@@ -245,20 +245,31 @@ main{touch-action:pan-y pinch-zoom}
 .mapping header,.mapping #menuHandle{display:none!important}
 #cockpit{position:fixed;inset:0;z-index:20;background:#0c2739;color:white;isolation:isolate}
 #seaMap{position:absolute;inset:0;display:grid;place-items:center;grid-template-columns:100%;grid-template-rows:100%}
-.mapTools,#mapInfo,.mapCredit{position:absolute;background:#071420ed;border-radius:14px;padding:5px;display:flex;gap:5px;align-items:center}
+.mapTools,.mapCredit,#mapStatus{position:absolute}
+.mapTools,#mapInfo,.mapCredit{background:#071420ed;border-radius:14px;padding:5px;display:flex;gap:5px;align-items:center}
 .mapTools{left:12px;top:10px}
 #mapInfo,.mapCredit{font-size:12px;right:12px;padding:7px 12px}
-#mapInfo{top:14px}.mapCredit{bottom:3px}.mapCredit a{color:#91eaff}
+.mapCredit{bottom:3px}.mapCredit a{color:#91eaff}
 
 #dials{position:absolute;left:2vw;--ink:#f4f8fc;--muted:#9fb3c4;--line:#283d4a;--blue:#48e4ea;--gold:#ffac69;--violet:#bda1ff;--green:#5adeac;--red:#ff907f;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:1.6dvh;width:min(29dvh,28vw,300px);container-type:inline-size}
-#dials>svg{width:87%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 45% 35%,#193344e8,#05101bf2 78%);border:1px solid #8bc9df55;box-shadow:0 7px 24px #00102066;backdrop-filter:blur(8px)}
-#dials>svg:nth-child(2){width:100%}
+#dials[data-size=small]{width:min(24dvh,23vw,240px)}
+#dials[data-size=large]{width:min(32dvh,31vw,360px)}
+#dials[data-size=max]{width:min(35dvh,34vw,440px);gap:1dvh}
+#dials .mapDial{position:relative;width:87%;aspect-ratio:1}
+#dials .mapDial>button:first-child{display:block;width:100%;height:100%;padding:0;border-radius:50%;background:radial-gradient(circle at 45% 35%,#193344e8,#05101bf2 78%);border:1px solid #8bc9df55;box-shadow:0 7px 24px #00102066;backdrop-filter:blur(8px)}
+#dials .mapDial:nth-child(2){width:100%}
+#dials .mapDial button>svg{display:block;width:100%;height:100%;pointer-events:none}
+#dials .mapArc{position:absolute;left:20%;width:60%;bottom:1%;height:26%;padding:0;border:none;background:transparent;border-radius:50%}
+#dials button:focus-visible{outline:2px solid var(--blue)}
 .mapSign{position:absolute;right:0;top:50%;transform:translate(94%,-50%);width:24cqw;aspect-ratio:1;border:2cqw solid #ed3745;border-radius:50%;display:grid;place-items:center;color:#101924;background:white;font-size:12cqw;box-shadow:0 2px 6px #0008}
 .mapSign.over{box-shadow:0 0 0 1.4cqw #ff454577,0 0 6cqw #f22}
 .mapSign.unknown{border-color:#798b99;color:#607381}
 .mapTools{left:auto;right:12px}
-#mapInfo{top:auto;bottom:35px}
-@media(max-width:740px){.mapCredit,#mapInfo{font-size:10px;max-width:65vw;flex-wrap:wrap;right:2px}#mapInfo{bottom:54px}.mapTools{right:4px}}
+#mapStatus{bottom:35px;right:12px;display:grid;justify-items:end;gap:6px;pointer-events:none}
+#mapAdvisory{max-width:57vw;padding:7px 12px;border-radius:12px;background:#071420f5;color:#a2f7fc;font-size:clamp(13px,1.6vw,17px);font-variant-numeric:tabular-nums}
+#mapAdvisory.caution{color:#ffcd79}
+.mapSign.caution{border-color:#ffbc50;background:#231e14;color:#ffda98}
+@media(max-width:740px){.mapCredit,#mapInfo{font-size:10px;max-width:65vw;flex-wrap:wrap;right:2px}#mapStatus{bottom:54px;right:2px}.mapTools{right:4px}}
 @media(max-width:600px){header nav{grid-template-columns:repeat(4,1fr)}}
 #mapAbout{max-width:min(94vw,580px);max-height:88dvh;overflow:auto;line-height:1.45}
 #mapAbout a{color:var(--blue)}
@@ -266,3 +277,6 @@ main{touch-action:pan-y pinch-zoom}
 #mapInfo{max-width:65vw;flex-wrap:wrap}
 #mapInfo,#cockpit .mapCredit{color:#f4f8fc}
 @media(max-width:600px){header nav:has(#mapTab[hidden]){grid-template-columns:repeat(3,1fr)}}
+#seaMap{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}
+#seaMap:active{cursor:grabbing}
+#recenterMap{position:absolute;right:12px;top:104px;background:#092533ed;border-color:#58e4eb;color:#9bfaff}

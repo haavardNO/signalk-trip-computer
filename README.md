@@ -2,7 +2,7 @@
 
 # Signal K Trip Computer
 
-**0.7.0 Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.7.1 Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
 
@@ -49,7 +49,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.7.0.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.7.1.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
@@ -208,4 +208,6 @@ The server refreshes visited cells after 30 days and retains stale layers offlin
 Derived from [Kartverket, Sjøkart – Dybdedata](https://wfs.geonorge.no/skwms1/wfs.dybdedata?service=WFS&request=GetCapabilities), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Coordinates are projected locally, clipped and styled. Chart depths are not live soundings. This experimental display is not for navigation.
 
 
-Optional speed data © Kystverket, [For fritidsfartøy – alle fartsgrenser på sjøen (layer_754)](https://kartkatalog.geonorge.no/api/getdata/c228a752-f1ca-4ab3-8cae-867a4a5cb434), [NLOD 2.0](https://data.norge.no/nlod/no/2.0). Filtered by date and location. This experimental feature is off by default. A dash means unknown. Unresolved positive shore buffers suppress numeric limits, even where the polygon may already include the buffer. Check the applicable regulations and local signs.
+Optional speed data © Kystverket, [For fritidsfartøy – alle fartsgrenser på sjøen (layer_754)](https://kartkatalog.geonorge.no/api/getdata/c228a752-f1ca-4ab3-8cae-867a4a5cb434), [NLOD 2.0](https://data.norge.no/nlod/no/2.0). Filtered by date and location. This experimental feature is off by default. A dash means unknown. Positive shore buffers remain unresolved outside the supported Arendal rules. In Arendal the app uses the mapped polygons for the [municipal regulations](https://lovdata.no/dokument/LF/forskrift/2022-01-27-146) and [state regulations, § 9-1](https://lovdata.no/dokument/SF/forskrift/2021-12-16-3622), including 1 May through 31 August in Oslo time. It cross-checks the summer 100 m rule against cached land. Small exposed rocks may be absent. The shoreline alone never sets the limit. Amber indicates uncertainty near a boundary (15 m allowance) or conflicting data. A higher limit is withheld when a lower one may apply.
+
+The optional Map advisory follows the GPS position even when panning. It previews a lower mapped limit up to 500 m ahead along a straight COG with fresh GPS, COG and SOG above 0.5 kn. Distances are approximate, rounded to 10 m. The preview stops at mapped land, unknown zones and the coverage edge. These are experimental indications, not clearance to travel at the displayed speed. No direct comparison with the Båtfart app has been completed. Check the applicable regulations and local signs.

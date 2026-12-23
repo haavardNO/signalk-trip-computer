@@ -1,6 +1,8 @@
 'use strict'
 let electricPage=false,showChange=false
 const overviewArc={mode:'angle',band:null}
+let mapDialSize=localStorage.tcMapDialSize||'normal'
+let mapRpmMiddle=localStorage.tcMapMiddle==='rpm'
 let density=localStorage.tcSoundings||'light'
 function mapAllowed(){return marine.mapEnabled&&localStorage.tcMapNotice==='1'}
 function mapNotice(start=false){
@@ -10,6 +12,7 @@ function mapNotice(start=false){
  tr('Map and Buddy map requests reveal the approximate area and server IP to Kartverket. Optional speed zones also contact Kystverket. Local files can reveal areas visited.','Kart og kartbakgrunn i Buddy deler omtrentlig område og serverens offentlige IP-adresse med Kartverket. Valgfrie fartsgrenser kontakter også Kystverket. Lokale filer kan vise hvilke områder du har besøkt.')+'</p><p>'+
  tr('Signal K stores up to 512 MiB, removing oldest files first. Refresh after 30 days when online. Speed zones expire after 24 hours.','Signal K lagrer inntil 512 MiB og fjerner de eldste filene først. Kart oppdateres etter 30 dager når området brukes med nett. Fartssoner utløper etter 24 timer.')+'</p><p>'+
  tr('Indicative speed zones for leisure boats under 24 m. Check signs and regulations. A dash means unknown, including unresolved coastal buffers.','Veiledende fartssoner for fritidsbåter under 24 m. Kontroller skilt og forskrifter. Strek betyr ukjent, også når avstandsregler er uavklart.')+'</p><p>'+
+ tr('Amber means uncertain. Advance distances assume a straight course over ground for up to 500 m. The shore check in Arendal may miss small rocks.', 'Gult betyr usikker grense. Forvarsel viser omtrentlig avstand ved uendret kurs over grunn, inntil 500 m. Kystkontrollen i Arendal kan overse små skjær.')+'</p><p>'+
  '<a href="https://data.norge.no/nb/data-services/df6a0e9b-6363-39cd-a86a-81f574267c9f/sjokart-dybdedata-wfs">© Kartverket · Sjøkart – Dybdedata WFS</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · '+tr('clipped, projected and styled','beskåret, projisert og fargelagt')+'</p><p>'+
  '<a href="https://kartkatalog.geonorge.no/metadata/c228a752-f1ca-4ab3-8cae-867a4a5cb434">© Kystverket · For fritidsfartøy – alle fartsgrenser på sjøen</a> · <a href="https://data.norge.no/nlod/no/2.0">NLOD</a> · '+tr('speed zones filtered by date and location','fartssoner filtrert etter dato og posisjon')+'</p>'
  $('mapCancel').hidden=!start
@@ -70,6 +73,7 @@ function marineForm(){
  '<details><summary>'+tr('Map and offline storage','Kart og lokal lagring')+'</summary>'+
  check('mapEnabled',tr('Map tab and Buddy map on this device','Kart-fane og kartbakgrunn i Buddy på denne enheten'))+
  '<p>'+tr('Downloads areas near your GPS position to Signal K while the map is open. Up to 512 MiB.','Laster ned områder rundt GPS-posisjonen til Signal K mens kartet er åpent. Inntil 512 MiB.')+'</p>'+
+ field('mapDialSize',tr('Gauge size','Klokkestørrelse'),{small:tr('Small','Liten'),normal:'Normal',large:tr('Large','Stor'),max:tr('Maximum','Maksimal')},mapDialSize)+
  field('density',tr('Depth labels','Dybdetall'),{off:tr('Off','Av'),light:tr('Sparse','Få'),normal:tr('Normal','Normal'),dense:tr('Dense','Mange')},density)+
  check('limits',tr('Indicative speed limits · experimental','Veiledende fartsgrenser · eksperimentelt'))+
  '<button id="mapPolicy" type="button">'+tr('Sources and privacy','Kilder og personvern')+'</button></details>'+
@@ -80,7 +84,7 @@ function marineForm(){
  $('layoutSlot').append(layoutField)
  $('mapPolicy').onclick=()=>mapNotice()
  const updateMapFields=()=>{
-   for(const id of ['opt-density','opt-limits'])$(id).disabled=!$('opt-mapEnabled').checked
+   for(const id of ['opt-density','opt-limits','opt-mapDialSize'])$(id).disabled=!$('opt-mapEnabled').checked
  }
  $('opt-mapEnabled').onchange=updateMapFields
  updateMapFields()
@@ -92,6 +96,7 @@ function marineForm(){
 
 }
 function saveMarine(){
+ mapDialSize=localStorage.tcMapDialSize=$('opt-mapDialSize').value
  density=localStorage.tcSoundings=$('opt-density').value
  screenPreset=$('opt-preset').value
  localStorage.tcCenterWidth=$('opt-centerWidth').value
@@ -332,9 +337,11 @@ function marineGauges(r,unit,cockpit=false){
  const rpmLimit=rpmScale(motors,d.rpmMax,d.baltic?1800:2000)
  if(cockpit){
    const fuelMax=distanceMode?Math.max(5,Math.ceil((d.per||0)/5)*5):total
-   return face(d,true,motors[0]?.value,rpmLimit,'RPM',marine.arc,marine.sogGraph,'rpm')+
-     face(d,true,d.speed,max,'kn',marine.arc,marine.sogGraph,'speed')+
-     face(d,false,distanceMode?d.per:d.rate,fuelMax,unit,marine.extra,marine.fuelGraph,'fuel')
+   return {
+     rpm:face(d,true,motors[0]?.value,rpmLimit,'RPM',marine.arc,marine.sogGraph,'rpm'),
+     speed:face(d,true,d.speed,max,'kn',marine.arc,marine.sogGraph,'speed'),
+     fuel:face(d,false,distanceMode?d.per:d.rate,fuelMax,unit,marine.extra,marine.fuelGraph,'fuel')
+   }
  }
  if(rpmMode)max=rpmLimit
  const motion=$('motion'),diesel=$('diesel')
@@ -519,7 +526,7 @@ function installNavigation(){
  })
  document.addEventListener('touchstart',e=>{
    start=null
-   if(e.touches.length!==1||document.querySelector('dialog[open]')||e.target.closest('dialog,input,select,textarea,.trace,[contenteditable]'))return
+   if(e.touches.length!==1||document.querySelector('dialog[open]')||e.target.closest('#seaMap,#dials,dialog,input,select,textarea,.trace,[contenteditable]'))return
    const p=e.touches[0]
    start={x:p.clientX,y:p.clientY,top:window.scrollY<=1,time:e.timeStamp}
  },{passive:true})
@@ -554,7 +561,7 @@ function installNavigation(){
 
 let mapKey='',mapLand='',mapHeading=false,mapWidth=1400
 let mapRevision='',mapDetails={}
-function mapSoundings(m,k,angle,w,h){
+function mapSoundings(m,k,angle,w,h,bx=0,by=0){
  if(!m.soundings||density==='off')return ''
  const [gapX,gapY,font]=density==='dense'?[48,29,13]:density==='normal'?[70,42,12]:[100,62,11]
  const rad=angle*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad)
@@ -563,12 +570,34 @@ function mapSoundings(m,k,angle,w,h){
  for(const [east,south,depth] of m.soundings){
    const dx=(east-m.x)*k,dy=(south-m.y)*k
    const x=c*dx+s*dy,y=c*dy-s*dx
-   if(x<-.59*w||x>.41*w||Math.abs(y)>h/2||Math.hypot(x,y)<43)continue
+   if(x<-.59*w||x>.41*w||Math.abs(y)>h/2||Math.hypot(x-bx,y-by)<43)continue
    if(shown.some(([a,b])=>Math.abs(a-x)<gapX&&Math.abs(b-y)<gapY))continue
    shown.push([x,y])
    labels+='<text x="'+x+'" y="'+y+'" fill="'+(depth<5?'#ffdb94':'#aed1de')+'">'+fmt(Math.floor(depth*10)/10,depth<10?1:0)+'</text>'
  }
  return '<g font-size="'+font+'" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="#0c2739" stroke-width="3">'+labels+'</g>'
+}
+let chartFrame,chartCenter,chartGesture,clearPointers
+function followBoat(){
+ clearPointers?.()
+ chartCenter=chartGesture=null
+ if(mapPage)drawCockpit()
+}
+function panChart(from,to){
+ if(!from){
+   if(chartGesture){chartGesture=null;drawCockpit()}
+   return
+ }
+ if(!chartFrame||!data?.coast||!$('mapScene'))return
+ chartGesture??=chartFrame
+ chartFrame=moveChart(chartFrame,from,to)
+ chartCenter={x:chartFrame.x,y:chartFrame.y,key:data.coast.key}
+ mapWidth=chartFrame.width
+ // Transform the existing scene while dragging. Rebuild labels only on release.
+ const [px,py]=chartFrame.pixels(chartGesture.x-chartFrame.x,chartGesture.y-chartFrame.y)
+ $('mapScene').setAttribute('transform','translate('+(chartFrame.ox+px)+' '+(chartFrame.oy+py)+') scale('+chartFrame.k/chartGesture.k+')')
+ $('mapScale').setAttribute('visibility','hidden')
+ $('recenterMap').hidden=false
 }
 function drawCockpit(){
  let m=data?.coast
@@ -584,8 +613,26 @@ function drawCockpit(){
  const course=r?.heading??r?.course
  const rotation=mapHeading&&Number.isFinite(course)?course:0
  const w=$('cockpit').clientWidth,h=$('cockpit').clientHeight
+ const ready=m&&w>0&&h>0&&Number.isFinite(m.x)&&Number.isFinite(m.y)
+ if(!clearPointers)clearPointers=chartPointers($('seaMap'),panChart)
+ if(chartGesture&&ready&&chartCenter?.key===m.key&&chartGesture.w===w&&chartGesture.h===h)return drawMapDials()
+ if(!ready||(chartCenter&&chartCenter.key!==m.key)||chartGesture){
+   clearPointers()
+   chartGesture=chartCenter=null
+ }
+ const boat=m
+ let boatX=0,boatY=0
+ chartFrame=null
+ if(ready){
+   const centre=chartCenter||m
+   chartFrame=chartView(centre.x,centre.y,w,h,mapWidth,rotation)
+   m={...m,x:chartFrame.x,y:chartFrame.y}
+   ;[boatX,boatY]=chartFrame.pixels(boat.x-m.x,boat.y-m.y)
+ }
  const k=Math.max(w,h)/mapWidth
- const ready=m&&Math.max(Math.abs(m.x),Math.abs(m.y))+Math.hypot(w*.59,h*.55)/k<2000
+ $('recenterMap').hidden=!chartCenter
+ $('recenterMap').textContent=tr('Follow boat','Følg båt')
+ $('recenterMap').onclick=followBoat
  if(m?.paths){
    mapKey=m.version||m.key
    mapLand=m.paths.map(d=>'<path fill-rule="evenodd" d="'+d+'"/>').join('')
@@ -596,29 +643,66 @@ function drawCockpit(){
  $('orientMap').onclick=()=>{mapHeading=!mapHeading;drawCockpit()}
  $('mapZoom').onclick=()=>{mapWidth=Math.max(350,mapWidth/1.5);drawCockpit()}
  $('mapOut').onclick=()=>{mapWidth=Math.min(2100,mapWidth*1.5);drawCockpit()}
- $('seaMap').innerHTML=ready&&mapKey===(m.version||m.key)?`<svg width="100%" height="100%"><g transform="translate(${w*.59} ${h*.5})">
+ $('seaMap').innerHTML=ready&&mapKey===(m.version||m.key)?`<svg width="100%" height="100%"><g id="mapScene" transform="translate(${w*.59} ${h*.5})">
  ${seaLayers(m,k,rotation,false)}
  <g fill="#345952" stroke="#79ac96" stroke-width="${1/k}" transform="rotate(${-rotation}) scale(${k}) translate(${-m.x} ${-m.y})">${mapLand}</g>
- ${mapSoundings(m,k,rotation,w,h)}
+ ${mapSoundings(m,k,rotation,w,h,boatX,boatY)}
  ${seaLayers(m,k,rotation,true)}
- <circle r="26" fill="#39dcff22" stroke="#6cf2ff88"/>
+ <g transform="translate(${boatX} ${boatY})"><circle r="26" fill="#39dcff22" stroke="#6cf2ff88"/>
  ${Number.isFinite(course)?'<path transform="rotate('+(course-rotation)+')" d="M0 -20L13 15L0 9L-13 15Z" fill="#5ff5ff" stroke="#fff" stroke-width="2"/>':'<circle r="6" fill="white"/>'}
- </g><path d="M${w-20-100*k} 85v6h${100*k}v-6" fill="none" stroke="white"/><text x="${w-20-100*k}" y="81" fill="white" font-size="12">100 m</text></svg>` :tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
+ </g></g><g id="mapScale"><path d="M${w-20-100*k} 85v6h${100*k}v-6" fill="none" stroke="white"/><text x="${w-20-100*k}" y="81" fill="white" font-size="12">100 m</text></g></svg>` :tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
  $('mapInfo').textContent=(demo?'DEMO · ':'')+(ready&&m.soundings?tr('Chart depths (m)','Kartdybder (m)'):tr('Coastline','Kystlinje'))+tr(' · Not for navigation',' · Ikke til navigasjon')
  if(m?.oldest)$('mapInfo').textContent+=' · '+tr('Oldest download ','Eldste nedlasting ')+new Date(m.oldest).toLocaleDateString(no?'nb-NO':'en-GB')
  if(marine.limits&&!Number.isFinite(data?.limit?.speed))$('mapInfo').textContent+=' · '+tr('Speed limit unknown','Ukjent fartsgrense')
  if(m?.stale)$('mapInfo').textContent+=' · '+tr('Outdated','Utdatert')
  if(m?.revision&&!m.complete)$('mapInfo').textContent+=' · '+tr('Partial coverage','Delvis dekning')
- const limit=data?.limit?.speed,known=Number.isFinite(limit)
- const sign=marine.limits?`<b class="mapSign ${!known?'unknown':t.speed>limit?'over':''}" title="${tr('Indicative limit','Veiledende grense')}">${known?limit:'—'}</b>`:''
+ drawMapDials()
+}
+function drawMapDials(){
  const host=$('dials')
- host.innerHTML=data?.live?marineGauges(data.live,distanceMode?'L/nm':no?'L/t':'L/h',true)+sign:''
- const [rpm,speed,fuel]=host.children
- if(!rpm)return
- fuel.onclick=()=>{distanceMode=!distanceMode;localStorage.tcDiesel=distanceMode?'distance':'hour';drawCockpit()}
- if(marine.arc&&slots.bottom==='auto')speed.onclick=()=>{
+ host.hidden=!data?.live
+ const hint=$('mapAdvisory'),ahead=data?.limit?.ahead,uncertain=data?.limit?.uncertain
+ hint.hidden=host.hidden||!marine.limits||(!uncertain&&!ahead)
+ hint.classList.toggle('caution',!!uncertain)
+ hint.textContent=hint.hidden?'':uncertain?tr('Uncertain limit · check zone','Usikker grense · sjekk sonen'):
+   ahead.speed+tr(' kn in ≈ ',' kn om ca. ')+ahead.metres+' m · COG'
+ if(host.hidden)return
+ host.dataset.size=mapDialSize
+ const faces=marineGauges(data.live,distanceMode?'L/nm':no?'L/t':'L/h',true)
+ const sign=$('mapLimit'),limit=data.limit?.speed,known=Number.isFinite(limit)
+ const speedDial=$(mapRpmMiddle?'mapTop':'mapMiddle').parentElement
+ if(sign.parentElement!==speedDial)speedDial.append(sign)
+ sign.hidden=!marine.limits
+ sign.className='mapSign'+(!known?' unknown':data.telemetry?.speed>limit?' over':'')
+ sign.classList.toggle('caution',!!uncertain)
+ sign.title=uncertain?tr('Uncertain limit','Usikker grense'):tr('Indicative limit','Veiledende grense')
+ sign.textContent=known?limit:'—'
+ const swap=()=>{
+   mapRpmMiddle=!mapRpmMiddle
+   localStorage.tcMapMiddle=mapRpmMiddle?'rpm':'speed'
+   drawMapDials()
+ }
+ const swapArc=()=>{
    overviewArc.mode=overviewArc.mode==='angle'?'load':'angle'
-   drawCockpit()
+   drawMapDials()
+ }
+ for(const [id,rpm] of [['mapTop',!mapRpmMiddle],['mapMiddle',mapRpmMiddle]]){
+   const button=$(id),arc=$(id+'Arc')
+   button.innerHTML=rpm?faces.rpm:faces.speed
+   button.title=tr('Switch to ','Bytt til ')+(rpm?'SOG':'RPM')
+   button.onclick=swap
+   arc.hidden=!marine.arc||slots.bottom!=='auto'
+   arc.title=tr('Switch rudder / load','Veksle ror / belastning')
+   arc.setAttribute('aria-label',arc.title)
+   arc.onclick=swapArc
+ }
+ const fuel=$('mapFuel')
+ fuel.innerHTML=faces.fuel
+ fuel.title=tr('Switch to ','Bytt til ')+(distanceMode?tr('L/h','L/t'):'L/nm')
+ fuel.onclick=()=>{
+   distanceMode=!distanceMode
+   localStorage.tcDiesel=distanceMode?'distance':'hour'
+   drawMapDials()
  }
 }
 window.addEventListener('resize',()=>{if(mapPage)drawCockpit()})

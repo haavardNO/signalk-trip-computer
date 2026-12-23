@@ -441,6 +441,7 @@ function render() {
   $('cockpit').hidden=!mapPage
   document.body.classList.toggle('mapping',mapPage)
   if(mapPage)drawCockpit()
+  else if(chartCenter||chartGesture)followBoat()
   const day=document.documentElement.classList.contains('day')
   showLogo(data?.profile?.sync?data.profile.logo:prefs.boat||data?.profile?.logo)
   $('menuHandle').ariaLabel=tr('Toggle menu','Vis eller skjul meny')

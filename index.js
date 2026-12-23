@@ -62,8 +62,8 @@ function sharedProfile(c) {
 module.exports=app=>{
   const windForecast=require('./weather')()
   const rainForecast=require('./weather')(fetch,'nowcast')
-  function readMap(pos,query){
-    const m=coastMap.read(pos,query.coast)
+  function readMap(coast,query){
+    const m=coast&&query.coast===coast.version?{...coast,paths:undefined}:coast
     return query.chart!==undefined?charts.read(m,query.chart):m
   }
   let charts,speedZones,coastMap,radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
@@ -278,6 +278,8 @@ module.exports=app=>{
       if(!computer) return res.sendStatus(503)
       const opt=computer.c
       const t=now(), last=computer.dashboard(t,true)
+      const coast=req.query?.coast!==undefined&&radar.own.pos?.value&&t-radar.own.pos.at<=3
+        ?coastMap.read(radar.own.pos.value):null
       res.set('Cache-Control','no-store').json({
         profile:{
           fuel:require('./telemetry').fuelSettings(opt,computer.profileSnapshot),
@@ -285,10 +287,9 @@ module.exports=app=>{
           canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },
-        limit:req.query?.limits?speedZones.read(radar.own.pos,t):null,
+        limit:req.query?.limits?speedZones.read(radar.own.pos,t,radar.own,coast):null,
         radar:radar.read(t),
-        coast:req.query?.coast!==undefined&&radar.own.pos&&t-radar.own.pos.at<=3
-          ?readMap(radar.own.pos.value,req.query):null,
+        coast:coast?readMap(coast,req.query):null,
         telemetry:telemetry.read(t,computer,dock.read(t)),
         parallel:prefix==='navigation.tripComputerTest',
         live:formatted(computer.dashboard(t)),last:last?formatted(last):null
