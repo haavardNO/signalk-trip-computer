@@ -1296,3 +1296,42 @@ test('Buddy Dock keeps depth references separate and requires sustained low spee
   send('environment.depth.belowKeel',8,100)
   assert.deepEqual(read(100).depths,[[0,8]])
 })
+
+test('Chart traffic merges by MMSI, filters source, excludes self and drops stale fixes',()=>{
+ const {traffic}=require('./buddy')
+ const own={latitude:58,longitude:8},t=1700000000
+ const boat=(source,age)=>({mmsi:'123456789',navigation:{position:{value:{...own,longitude:8.002},timestamp:new Date((t-age)*1000).toISOString(),$source:source}}})
+ const vessels={a:boat('AIS.1',12),b:boat('signalk-p2p.XX',2),selfBoat:{...boat('AIS',1),mmsi:'987654321'}}
+ const app={selfId:'selfBoat',getPath:key=>key==='vessels'?vessels:null}
+ const read=(mode,delta=0)=>traffic(app,own,t+delta,mode)
+ assert.equal(read('both').length,1)
+ assert.equal(read('both')[0].both,true)
+ assert.equal(read('both')[0].age,2)
+ assert.equal(read('ais')[0].age,12)
+ assert.equal(read('p2p',61).length,0)
+ assert.equal(read('both',61)[0].peer,false)
+ assert.equal(read('both',181).length,0)
+})
+test('Active track accepts GPS only, resumes with a gap and clears on stop',()=>{
+ const c=new Computer()
+ c.command(0,'start')
+ c.input(1,boat(0,2))
+ c.input(4,boat(8,2))
+ c.input(5,boat(2000,2))
+ assert.equal(c.trail.length,2)
+ const next=new Computer({},JSON.parse(JSON.stringify(c.save())))
+ next.input(7,boat(15,2))
+ next.input(10,boat(21,2))
+ next.input(100,boat(200,2))
+ assert.deepEqual(next.trail.map(p=>p[3]),[true,false,true,false,true])
+ next.command(101,'stop')
+ assert.equal(next.trail.length,0)
+ assert.equal(next.save().trail,undefined)
+})
+test('Automatic trip includes pre-roll track and bounds long recordings',()=>{
+ const c=new Computer()
+ run(c,0,20000,t=>boat(t*3,3))
+ assert.ok(c.trip&&c.trail.length<=4096)
+ assert.equal(c.trail[0][0],c.trip.startTime)
+ assert.equal(c.trail.at(-1)[0],20000)
+})

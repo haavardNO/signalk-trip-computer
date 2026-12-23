@@ -80,6 +80,8 @@ class Computer {
     this.s={}
     this.binding=saved.binding||null
     this.trip=saved.trip || null
+    this.trail=this.trip&&Array.isArray(saved.trail)?saved.trail:[]
+    this.trailGap=true
     if(this.c.profileSource==='Loggbok' && this.trip?.vesselProfile) {
       this.profileSnapshot=this.trip.vesselProfile
       Object.assign(this.c,this.profileSnapshot)
@@ -91,7 +93,25 @@ class Computer {
     this.preSamples=[]
     this.blocked=saved.blocked || false
   }
-  save() { return {binding:this.binding,trip:this.trip,last:this.last,hold:this.hold,blocked:this.blocked} }
+  save() { return {trail:this.trip?this.trail:undefined,binding:this.binding,trip:this.trip,last:this.last,hold:this.hold,blocked:this.blocked} }
+  recordFix(fix,t,continuous) {
+    const points=this.trail,last=points.at(-1)
+    const gap=this.trailGap||!continuous||!last
+    if(!gap&&(t-last[0]<2||metres({latitude:last[1],longitude:last[2]},fix)<5))return
+    points.push([t,fix.latitude,fix.longitude,gap])
+    this.trailGap=false
+    // Thin older points first. Never join segments across missing fixes.
+    if(points.length>4096){
+      const reduced=[]
+      for(let i=0;i<3072;i+=2){
+        const row=points[i]
+        if(i&&points[i-1][3])row[3]=true
+        reduced.push(row)
+      }
+      if(points[3071][3])points[3072][3]=true
+      this.trail=reduced.concat(points.slice(3072))
+    }
+  }
   loadReading(suffix,t) {
     const candidates=['load','legacyLoad'].map(key=>this.s[key+suffix])
     for(const sample of candidates)
@@ -299,6 +319,7 @@ class Computer {
     this.capture(a,t)
     if(speed!=null) a.maximumSpeed=Math.max(a.maximumSpeed,speed)
     if(fix) {
+      this.recordFix(fix,t,continuous)
       this.unconfirmed=0
       if(this.base && continuous && (speed==null || speed>c.stop*knot)) {
         const d=metres(this.base.v,fix)
@@ -331,6 +352,7 @@ class Computer {
             a[k]=(a[k]??0)-(first.a[k]??0)
         }
         a.startTime=first.t
+        this.trail=this.trail.filter(row=>row[0]>=first.t)
         a.socStart=first.a.socAt!=null && first.t-first.a.socAt<=60 ?
           first.a.socLatest:first.a.socStart
         this.trackSoc(a,t)
@@ -350,6 +372,8 @@ class Computer {
     }
   }
   resetPending() {
+    this.trail=[]
+    this.trailGap=true
     this.preSamples=[]
     this.unconfirmed=0
     this.pending=this.fast=this.origin=this.base=this.departure=null

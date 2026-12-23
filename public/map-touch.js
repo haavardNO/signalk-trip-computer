@@ -2,15 +2,20 @@
 // Coordinates in metres, east and south of the current chart tile centre.
 function chartView(x,y,w,h,width,angle){
  const a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
- const k=Math.max(w,h)/width,ox=.59*w,oy=.5*h
+ // Keep the entire rotated viewport inside the loaded 4 km tile.
+ const longest=Math.max(w,h)
+ const extent=Math.max(w*Math.abs(c)+h*Math.abs(s),w*Math.abs(s)+h*Math.abs(c))
+ const maxWidth=extent?Math.floor(3998*longest/extent):3998
+ width=Math.max(350,Math.min(maxWidth,width))
+ const k=longest/width,ox=.59*w,oy=.5*h
  const offset=(px,py)=>[(px*c-py*s)/k,(px*s+py*c)/k]
  const corners=[0,w].flatMap(u=>[0,h].map(v=>offset(u-ox,v-oy)))
  const bound=(n,i)=>Math.min(1999-Math.max(...corners.map(p=>p[i])),Math.max(n,-1999-Math.min(...corners.map(p=>p[i]))))
- return {x:bound(x,0),y:bound(y,1),ox,oy,w,h,k,width,angle,offset,
+ return {x:bound(x,0),y:bound(y,1),ox,oy,w,h,k,width,maxWidth,angle,offset,
    pixels:(dx,dy)=>[k*(dx*c+dy*s),k*(dy*c-dx*s)]}
 }
 function moveChart(view,from,to){
- const width=Math.min(2100,Math.max(350,view.width*from.span/to.span))
+ const width=Math.min(view.maxWidth,Math.max(350,view.width*from.span/to.span))
  const [ax,ay]=view.offset(from.x-view.ox,from.y-view.oy)
  const [bx,by]=view.offset(to.x-view.ox,to.y-view.oy)
  return chartView(view.x+ax-bx*width/view.width,view.y+ay-by*width/view.width,

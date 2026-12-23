@@ -27,7 +27,7 @@ function mapNotice(start=false){
  }
  box.showModal()
 }
-const marine={mapEnabled:false,limits:false,autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
+const marine={mapTrail:false,mapAIS:false,mapP2P:false,mapVector:false,mapEnabled:false,limits:false,autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
 const splitView=matchMedia('(max-width: 560px)')
 let screenPreset=localStorage.tcPreset||'auto'
 const centerWidths={'60':'60 %','70':'70 %','75':'75 %','85':'85 %','100':'100 %'}
@@ -75,6 +75,10 @@ function marineForm(){
  '<p>'+tr('Downloads areas near your GPS position to Signal K while the map is open. Up to 512 MiB.','Laster ned områder rundt GPS-posisjonen til Signal K mens kartet er åpent. Inntil 512 MiB.')+'</p>'+
  field('mapDialSize',tr('Gauge size','Klokkestørrelse'),{small:tr('Small','Liten'),normal:'Normal',large:tr('Large','Stor'),max:tr('Maximum','Maksimal')},mapDialSize)+
  field('density',tr('Depth labels','Dybdetall'),{off:tr('Off','Av'),light:tr('Sparse','Få'),normal:tr('Normal','Normal'),dense:tr('Dense','Mange')},density)+
+ check('mapAIS',tr('AIS vessels','AIS-båter'))+check('mapP2P',tr('P2P vessels','P2P-båter'))+
+ check('mapTrail',tr('Show current trip track','Vis slepespor for gjeldende tur'))+
+ '<p>'+tr('GPS points are stored on Signal K until the trip ends, even when hidden.','GPS-punkter lagres på Signal K til turen avsluttes, også når sporet er skjult.')+'</p>'+
+ check('mapVector',tr('10 min vector · constant COG and speed','10 min vektor · uendret kurs og fart over grunn'))+
  check('limits',tr('Indicative speed limits · experimental','Veiledende fartsgrenser · eksperimentelt'))+
  '<button id="mapPolicy" type="button">'+tr('Sources and privacy','Kilder og personvern')+'</button></details>'+
  '<details><summary>'+tr('Fuel','Drivstoff')+'</summary>'+
@@ -84,7 +88,7 @@ function marineForm(){
  $('layoutSlot').append(layoutField)
  $('mapPolicy').onclick=()=>mapNotice()
  const updateMapFields=()=>{
-   for(const id of ['opt-density','opt-limits','opt-mapDialSize'])$(id).disabled=!$('opt-mapEnabled').checked
+   for(const id of ['opt-density','opt-mapTrail','opt-mapAIS','opt-mapP2P','opt-mapVector','opt-limits','opt-mapDialSize'])$(id).disabled=!$('opt-mapEnabled').checked
  }
  $('opt-mapEnabled').onchange=updateMapFields
  updateMapFields()
@@ -245,7 +249,23 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  }
  const speedSlot=slots.bottom==='auto'?overviewArc.mode:slots.bottom
  const slot=mapInstrument==='rpm'?(speedSlot==='load'?'angle':'load'):sog?slots.bottom:slots.diesel
- if(sub&&!['auto','angle','average'].includes(slot)){
+ if(mapInstrument==='fuel'){
+   const twin=fuelCount()===2
+   const levels=twin?[d.bb,d.sb]:[d.bb]
+   levels.forEach((level,i)=>{
+     const valid=Number.isFinite(level)&&level>=0&&level<=1
+     const tint=!valid?muted:level<.15?'var(--red)':gold
+     const text=valid?fmt(level*100,0)+'%':'—'
+     // Mirrored fills from the centre seam, port on the left.
+     const start=twin?(i?138:184):138,end=twin?(i?176:222):222
+     const span=valid?(end-start)*level:0
+     const x=twin?(i?190:110):150
+     const label=twin?(i?tr('STBD','SB'):tr('PORT','BB')):'TANK'
+     svg+=txt(228,label,12,muted,x)+txt(248,text,19,tint,x)
+     svg+=curve(start,end,'var(--line)',8)
+     if(span)svg+=twin&&i?curve(end-span,end,tint,8):curve(start,start+span,tint,8)
+   })
+ }else if(sub&&!['auto','angle','average'].includes(slot)){
    const [n,limit,c,label,u,precision]=metricSlot(d,slot)
    svg+=txt(232,label,10,muted)+txt(252,(slot==='load'&&d.loadEstimated&&n!=null?'≈ ':'')+fmt(n,precision)+u,15,c)+curve(140,220,'var(--line)',6)
    if(n!=null)svg+=curve(220-80*Math.min(1,n/limit),220,c,6)
@@ -340,7 +360,7 @@ function marineGauges(r,unit,cockpit=false){
    return {
      rpm:face(d,true,motors[0]?.value,rpmLimit,'RPM',marine.arc,marine.sogGraph,'rpm'),
      speed:face(d,true,d.speed,max,'kn',marine.arc,marine.sogGraph,'speed'),
-     fuel:face(d,false,distanceMode?d.per:d.rate,fuelMax,unit,marine.extra,marine.fuelGraph,'fuel')
+     fuel:face(d,false,distanceMode?d.per:d.rate,fuelMax,unit,true,marine.fuelGraph,'fuel')
    }
  }
  if(rpmMode)max=rpmLimit
@@ -559,6 +579,63 @@ function installNavigation(){
  },true)
 }
 
+const dayDepth={'#844755':'#f7b9a3','#68556c':'#b4e3d8','#23646e':'#83cee2','#185073':'#addff4','#103451':'#d4edfa','#092339':'#f2faff'}
+function tripTrail(m,k,rotation){
+ if(!marine.mapTrail||!data.trail?.length)return ''
+ const [lat,lon]=m.key.split('_').map(Number)
+ const east=111195*Math.cos(lat*Math.PI/180)
+ let path=''
+ for(const [,y,x,gap] of data.trail){
+   path+=(gap||!path?'M':'L')+Math.round((x-lon)*east)+','+Math.round((lat-y)*111195)
+ }
+ return '<g transform="rotate('+(-rotation)+') scale('+k+') translate('+(-m.x)+' '+(-m.y)+')" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'" stroke="var(--water)" stroke-width="'+5/k+'"/><path class="tripTrail" d="'+path+'" stroke="var(--trail)" stroke-width="'+2.6/k+'"/></g>'
+}
+function trafficLayer(targets,k,rotation,bx,by){
+ const labels=[]
+ return (targets||[]).map(b=>{
+   const bearing=((b.bearing??0)-rotation)*Math.PI/180
+   const x=bx+k*b.distance*Math.sin(bearing),y=by-k*b.distance*Math.cos(bearing)
+   const type=b.both?'P2P + AIS':b.peer?'P2P':'AIS'
+   const name=String(b.name||'').slice(0,16).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+   const label=type+(name?' · '+name:'')+(Number.isFinite(b.speed)?' · '+fmt(b.speed,1)+' kn':'')+' · '+Math.max(0,Math.round(b.age))+' s'
+   const show=!labels.some(([a,c])=>Math.abs(a-x)<218&&Math.abs(c-y)<30)&&Math.hypot(x-bx,y-by)>60
+   if(show)labels.push([x,y])
+   const artwork=b.model==='NordWest'||/^fredli$/i.test(b.name)?'nordwest-exterior.svg':
+     b.model==='Scand'||/^fomle$/i.test(b.name)?'fomle-exterior.svg':null
+   const moving=Number.isFinite(b.course)&&b.speed>.5
+   const direction=Number.isFinite(b.heading)?b.heading:moving?b.course:null
+   const angle=direction==null?0:direction-rotation
+   const marker=artwork?
+     '<circle r="24" fill="none" stroke="currentColor" stroke-dasharray="'+(direction==null?'3 5':'none')+'"/>'+
+     '<image href="'+artwork+'" x="-9" y="-21" width="18" height="42" transform="rotate('+angle+')" style="filter:drop-shadow(0 1px 2px #001320)"/>'+
+     (direction==null?'<text x="19" y="-13" fill="currentColor" paint-order="stroke">?</text>':''):
+     moving?'<path transform="rotate('+(b.course-rotation)+')" d="M0 -14L9 10L0 6L-9 10Z"/>':'<circle r="7"/>'
+   return '<g class="mapTarget" style="color:'+(b.peer||b.both?'var(--peer)':'var(--ais)')+'" transform="translate('+x+' '+y+')" fill="'+(b.peer||b.both?'var(--peer)':'var(--ais)')+'" stroke="var(--water)" stroke-width="2"><title>'+label+'</title>'+marker+
+     (show?'<text y="'+(artwork?-32:-21)+'" font-size="12" font-weight="700" stroke-width="4" paint-order="stroke" text-anchor="middle">'+label+'</text>':'')+'</g>'
+ }).join('')
+}
+function mapPrediction(r,rotation,k,x,y,w,h){
+ if(!marine.mapVector||!Number.isFinite(r?.course)||!Number.isFinite(r.speed)||r.speed<=0.5)return ''
+ const angle=(r.course-rotation)*Math.PI/180
+ const u=Math.sin(angle),v=-Math.cos(angle)
+ const distance=r.speed*1852/6*k
+ const edge=Math.min(u>0?(w-x)/u:u<0?-x/u:Infinity,v>0?(h-y)/v:v<0?-y/v:Infinity)
+ const outside=distance>edge-12
+ const length=outside?edge-15:distance
+ if(length<1)return ''
+ const end=outside?'<path d="M-6 7L0 0L6 7" fill="none" stroke="var(--course)" stroke-width="3"/>':
+   '<circle r="5" fill="var(--course)" stroke="white" stroke-width="2"/>'
+ return '<g class="mapPrediction" pointer-events="none" transform="rotate('+(r.course-rotation)+')">'+
+   '<path d="M0 0V-'+length+'" fill="none" stroke="var(--course)" stroke-width="2" stroke-dasharray="8 6"/>'+
+   '<g transform="translate(0 -'+length+')">'+end+'</g></g>'
+}
+function mapVessel(course,rotation){
+ const art=vesselArtwork(data?.profile||{})
+ if(!Number.isFinite(course))return '<circle r="7" fill="#008aa8" stroke="white" stroke-width="3"/>'
+ const marker=art?'<image href="'+art+'" x="-15" y="-36" width="30" height="72" style="filter:drop-shadow(0 1px 2px #001320)"/>':
+   '<path d="M0 -20L13 15L0 9L-13 15Z" fill="#009fb9" stroke="#fff" stroke-width="2"/>'
+ return '<g transform="rotate('+(course-rotation)+')"><path d="M0 -38V-53" stroke="var(--course)" stroke-width="3" stroke-linecap="round"/>'+marker+'</g>'
+}
 let mapKey='',mapLand='',mapHeading=false,mapWidth=1400
 let mapRevision='',mapDetails={}
 function mapSoundings(m,k,angle,w,h,bx=0,by=0){
@@ -568,14 +645,15 @@ function mapSoundings(m,k,angle,w,h,bx=0,by=0){
  const shown=[...(m.layers?.shoals||[]),...(m.layers?.rocks||[])].map(([x,y])=>[k*(c*(x-m.x)+s*(y-m.y)),k*(c*(y-m.y)-s*(x-m.x))])
  let labels=''
  for(const [east,south,depth] of m.soundings){
+   if(depth>20)continue
    const dx=(east-m.x)*k,dy=(south-m.y)*k
    const x=c*dx+s*dy,y=c*dy-s*dx
    if(x<-.59*w||x>.41*w||Math.abs(y)>h/2||Math.hypot(x-bx,y-by)<43)continue
    if(shown.some(([a,b])=>Math.abs(a-x)<gapX&&Math.abs(b-y)<gapY))continue
    shown.push([x,y])
-   labels+='<text x="'+x+'" y="'+y+'" fill="'+(depth<5?'#ffdb94':'#aed1de')+'">'+fmt(Math.floor(depth*10)/10,depth<10?1:0)+'</text>'
+   labels+='<text x="'+x+'" y="'+y+'" fill="'+(depth<5?'var(--shallow)':'var(--depth)')+'">'+fmt(Math.floor(depth*10)/10,depth<10?1:0)+'</text>'
  }
- return '<g font-size="'+font+'" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="#0c2739" stroke-width="3">'+labels+'</g>'
+ return '<g font-size="'+font+'" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="var(--water)" stroke-width="3">'+labels+'</g>'
 }
 let chartFrame,chartCenter,chartGesture,clearPointers
 function followBoat(){
@@ -629,7 +707,22 @@ function drawCockpit(){
    m={...m,x:chartFrame.x,y:chartFrame.y}
    ;[boatX,boatY]=chartFrame.pixels(boat.x-m.x,boat.y-m.y)
  }
- const k=Math.max(w,h)/mapWidth
+ const k=chartFrame?.k||Math.max(w,h)/mapWidth
+ const scale=[10,20,50,100,200,500,1000].find(n=>n*k>=60)||1000
+ const trailButton=$('mapTrailToggle')
+ trailButton.textContent=tr('Track','Spor')
+ trailButton.setAttribute('aria-pressed',String(marine.mapTrail))
+ trailButton.onclick=()=>{
+   marine.mapTrail=!marine.mapTrail
+   localStorage['marine.mapTrail']=marine.mapTrail
+   drawCockpit()
+   if(!demo&&marine.mapTrail)load()
+ }
+ $('mapTheme').innerHTML=$('theme').innerHTML
+ $('mapTheme').ariaLabel=tr('Day or night','Dag eller natt')
+ $('mapTheme').onclick=()=>$('theme').click()
+ $('mapOut').disabled=!ready||chartFrame.width>=chartFrame.maxWidth
+ $('mapZoom').disabled=!ready||chartFrame.width<=350
  $('recenterMap').hidden=!chartCenter
  $('recenterMap').textContent=tr('Follow boat','Følg båt')
  $('recenterMap').onclick=followBoat
@@ -641,17 +734,22 @@ function drawCockpit(){
  $('backMap').textContent=tr('‹ Overview','‹ Oversikt')
  $('orientMap').textContent=mapHeading&&Number.isFinite(course)?(r.heading!=null?'HDG ↑':'COG ↑'):'N ↑'
  $('orientMap').onclick=()=>{mapHeading=!mapHeading;drawCockpit()}
- $('mapZoom').onclick=()=>{mapWidth=Math.max(350,mapWidth/1.5);drawCockpit()}
- $('mapOut').onclick=()=>{mapWidth=Math.min(2100,mapWidth*1.5);drawCockpit()}
+ $('mapZoom').onclick=()=>{mapWidth=Math.max(350,chartFrame.width/1.5);drawCockpit()}
+ $('mapOut').onclick=()=>{mapWidth=Math.min(chartFrame.maxWidth,chartFrame.width*1.5);drawCockpit()}
  $('seaMap').innerHTML=ready&&mapKey===(m.version||m.key)?`<svg width="100%" height="100%"><g id="mapScene" transform="translate(${w*.59} ${h*.5})">
  ${seaLayers(m,k,rotation,false)}
- <g fill="#345952" stroke="#79ac96" stroke-width="${1/k}" transform="rotate(${-rotation}) scale(${k}) translate(${-m.x} ${-m.y})">${mapLand}</g>
+ <g fill="var(--land)" stroke="var(--coast)" stroke-width="${1/k}" transform="rotate(${-rotation}) scale(${k}) translate(${-m.x} ${-m.y})">${mapLand}</g>
+ ${tripTrail(m,k,rotation)}
  ${mapSoundings(m,k,rotation,w,h,boatX,boatY)}
  ${seaLayers(m,k,rotation,true)}
+ ${trafficLayer(data.traffic?.filter(b=>b.peer?marine.mapP2P:marine.mapAIS),k,rotation,boatX,boatY)}
  <g transform="translate(${boatX} ${boatY})"><circle r="26" fill="#39dcff22" stroke="#6cf2ff88"/>
- ${Number.isFinite(course)?'<path transform="rotate('+(course-rotation)+')" d="M0 -20L13 15L0 9L-13 15Z" fill="#5ff5ff" stroke="#fff" stroke-width="2"/>':'<circle r="6" fill="white"/>'}
- </g></g><g id="mapScale"><path d="M${w-20-100*k} 85v6h${100*k}v-6" fill="none" stroke="white"/><text x="${w-20-100*k}" y="81" fill="white" font-size="12">100 m</text></g></svg>` :tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
+ ${mapPrediction(r,rotation,k,boatX+w*.59,boatY+h*.5,w,h)}
+ ${mapVessel(course,rotation)}
+ </g></g><g id="mapScale"><path d="M${w-20-scale*k} 85v6h${scale*k}v-6" fill="none" stroke="var(--ink)"/><text x="${w-20-scale*k}" y="81" fill="var(--ink)" font-size="12">${scale} m</text></g></svg>` :tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
  $('mapInfo').textContent=(demo?'DEMO · ':'')+(ready&&m.soundings?tr('Chart depths (m)','Kartdybder (m)'):tr('Coastline','Kystlinje'))+tr(' · Not for navigation',' · Ikke til navigasjon')
+ if(marine.mapVector&&ready&&Number.isFinite(r?.course)&&Number.isFinite(r.speed)&&r.speed>.5)
+   $('mapInfo').textContent+=' · COG +10 min ≈ '+fmt(r.speed/6,2)+' nm'
  if(m?.oldest)$('mapInfo').textContent+=' · '+tr('Oldest download ','Eldste nedlasting ')+new Date(m.oldest).toLocaleDateString(no?'nb-NO':'en-GB')
  if(marine.limits&&!Number.isFinite(data?.limit?.speed))$('mapInfo').textContent+=' · '+tr('Speed limit unknown','Ukjent fartsgrense')
  if(m?.stale)$('mapInfo').textContent+=' · '+tr('Outdated','Utdatert')
@@ -712,8 +810,9 @@ function seaLayers(m,k,angle,aboveLand){
  if(!l)return ''
  const geo='rotate('+(-angle)+') scale('+k+') translate('+(-m.x)+' '+(-m.y)+')'
  if(!aboveLand){
-   const areas=(l.areas||[]).map(([color,d])=>'<path fill="'+color+'" d="'+d+'"/>').join('')
-   const curves=(l.lines||[]).map(([depth,d])=>'<path fill="none" stroke="'+(depth<=5?'#8acbd1':'#67a3c1')+'" stroke-opacity=".58" stroke-width="'+((depth<=5?1.25:.8)/k)+'" d="'+d+'"/>').join('')
+   const daylight=document.documentElement.classList.contains('day')
+   const areas=(l.areas||[]).map(([color,d])=>'<path fill="'+(daylight?dayDepth[color]||color:color)+'" d="'+d+'"/>').join('')
+   const curves=(l.lines||[]).map(([depth,d])=>'<path fill="none" stroke="'+(depth<=5?'var(--contourNear)':'var(--contour)')+'" stroke-opacity=".58" stroke-width="'+((depth<=5?1.25:.8)/k)+'" d="'+d+'"/>').join('')
    return '<g transform="'+geo+'" fill-rule="evenodd">'+areas+curves+'</g>'
  }
  const docks='<path stroke="#13232e" stroke-width="'+(5/k)+'" d="'+(l.piers||[]).join('')+'"/><path stroke="#ffe4b3" stroke-width="'+(2.6/k)+'" d="'+(l.piers||[]).join('')+'"/>'

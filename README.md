@@ -2,7 +2,7 @@
 
 # Signal K Trip Computer
 
-**0.7.1 Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.7.2 Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
 
@@ -49,7 +49,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.7.1.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.7.2.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
@@ -200,6 +200,10 @@ The speed dial uses 0–5 kn at low speed, expanding in 10 kn steps above 5 kn. 
 In Signal K plugin configuration under Fuel, select Auto, 1 or 2. Auto follows the active Loggbok profile's optional fuelTanks list, falling back to Settings → Fuel on each display. Selecting 1 or 2 forces manual metadata. Tank 1 is single or port, tank 2 is starboard. Set local level paths (0–1), optional names and capacities in litres (0 means unknown). Defaults are tanks.fuel.bb.currentLevel and tanks.fuel.stb.currentLevel. Remaining litres are estimates from level × capacity. Missing or stale readings show a dash.
 
 ### Kart / Map (experimental)
+
+Version 0.7.2 adds day colours, zoom to the available tile bounds, vessel artwork and one or two tank levels in the fuel dial. Numeric soundings above 20 m are hidden. The optional ten-minute vector assumes constant speed and course over ground. AIS and P2P overlays use reported positions from recognised Signal K sources and merge matching MMSIs. Targets can be missing or delayed. Do not use these overlays for collision avoidance.
+
+The Track button toggles visibility on this device. Trip Computer records GPS points locally in the active trip state even when the track is hidden. It keeps up to 4096 points, thinning older segments, and clears the track at trip end. Showing the track requests those points through the dashboard API.
 
 Opening Map with a fresh GPS fix requests approximate areas around the boat from Kartverket. Signal K stores processed land in `buddy-coast-v1` and six separate layers in `chart-v1` under the plugin data directory. The map requests nearby cells as you approach a boundary while this tab is open. Downloaded layers survive restarts and work without internet. The tablet still needs the local Signal K connection and live GPS. Unvisited areas may be missing offshore. Enable the Map tab and Buddy background per browser in Settings → Map and offline storage. Both are off by default. Disabling stops new requests from this display, without deleting stored data. Other clients may still request maps. Remote services see the requested area and public IP. Local cache filenames may reveal areas visited. The pending request may finish after leaving Map.
 

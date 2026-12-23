@@ -235,3 +235,44 @@ class Radar{
   }
 }
 module.exports={Radar,relative,discover,buddySchema}
+
+// Map traffic uses reported positions, independent of Buddy Radar predictions.
+function traffic(app,own,t,mode,targets=new Map()){
+  if(!valid(own))return []
+  const vessels=app.getPath?.('vessels')||{}
+  const self=vesselId(app.selfId||app.selfContext||app.getPath?.('self'))
+  const mmsi=v=>vesselId(v?.mmsi?.value??v?.mmsi)
+  const mine=mmsi(vessels[self]||vessels.self)||vesselId(app.getSelfPath?.('mmsi')?.value??app.getSelfPath?.('mmsi'))
+  const found=new Map()
+  const samples=p=>p?[p,...Object.entries(p.values||{}).map(([key,x])=>({...x,$source:key}))]:[]
+  for(const [id,v] of Object.entries(vessels)){
+    const key=mmsi(v)||vesselId(id)
+    if(id==='self'||vesselId(id)===self||key===mine||key===self)continue
+    const nav=v?.navigation
+    for(const p of samples(nav?.position)){
+      const peer=p2p(p)
+      const meta=p.source||app.getPath?.('sources.'+p.$source)
+      const ais=!peer&&(/ais|vdm/i.test([p.$source,meta?.label,meta?.type,meta?.sentence].join(' '))||
+        [129038,129039,129040].includes(Number(meta?.pgn)))
+      if(peer?mode==='ais':!ais||mode==='p2p')continue
+      const age=t-Date.parse(p.timestamp)/1000
+      if(!valid(p.value)||!(age>=-3&&age<=(peer?60:180)))continue
+      const fix=relative(own,p.value)
+      if(fix.distance>6000)continue
+      const previous=found.get(key)
+      const both=previous&&(previous.both||previous.peer!==peer)
+      if(previous&&previous.age<=age){previous.both=both;continue}
+      const reading=field=>samples(nav[field]).find(s=>s.$source===p.$source&&Number.isFinite(s.value)&&s.value>=0&&Math.abs(t-Date.parse(s.timestamp)/1000)<=30)?.value
+      const speed=reading('speedOverGround'),course=reading('courseOverGroundTrue')
+      const buddy=targets.get(key)||targets.get(vesselId(id))
+      const name=buddy?.name||v.name?.value||v.name||buddy?.receivedName
+      const heading=reading('headingTrue')
+      found.set(key,{...fix,age,peer,both:!!both,model:buddy?.model,
+        heading:heading!=null&&heading<2*Math.PI?heading/rad:null,
+        name:typeof name==='string'?name.replace(/[@ ]+$/,'').trim().slice(0,32):'',
+        speed:speed==null?null:speed*3600/1852,course:course==null?null:course/rad})
+    }
+  }
+  return [...found.values()].sort((a,b)=>a.distance-b.distance).slice(0,150)
+}
+module.exports.traffic=traffic

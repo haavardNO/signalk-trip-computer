@@ -280,3 +280,14 @@ main{touch-action:pan-y pinch-zoom}
 #seaMap{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;overflow:hidden}
 #seaMap:active{cursor:grabbing}
 #recenterMap{position:absolute;right:12px;top:104px;background:#092533ed;border-color:#58e4eb;color:#9bfaff}
+#cockpit{--water:#0c2739;--land:#345952;--coast:#79ac96;--depth:#aed1de;--shallow:#ffdb94;--contourNear:#8acbd1;--contour:#67a3c1;--course:#68fbff;background:var(--water)}
+.day #cockpit{--water:#e4f4fc;--land:#e9dfba;--coast:#786e4d;--depth:#123a52;--shallow:#842f18;--contourNear:#186881;--contour:#447da1;--course:#0056ad;color:#102e42}
+.day #cockpit :is(.mapTools,.mapCredit,#mapInfo,#recenterMap){background:#fffffff2;color:#12354d;box-shadow:0 2px 9px #14384729}
+.day #cockpit .mapCredit a{color:#005e91}
+.day #dials{--ink:#102c42;--muted:#475f76;--line:#c6d9e4;--blue:#006eb2;--gold:#aa4800;--violet:#613baf;--green:#007452;--red:#bd3333}
+.day #dials .mapDial>button:first-child{background:radial-gradient(circle at 45% 35%,#fff,#eaf4f9f5);border-color:#7a9bb4}
+#mapTheme svg{width:22px;height:22px}
+@media(max-width:520px){#cockpit .mapTools{max-width:98vw;gap:2px}#cockpit .mapTools button{min-width:34px;padding:4px;font-size:13px}}
+#cockpit{--peer:#50f3ce;--ais:#ffbd72}.day #cockpit{--peer:#006451;--ais:#923907}
+#cockpit{--trail:#e1a0ff}.day #cockpit{--trail:#7430ac}
+#mapTrailToggle[aria-pressed=true]{background:#602799;color:white;border-color:#dcadff}

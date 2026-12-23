@@ -470,6 +470,7 @@ function render() {
   $('lang').textContent=no?'EN':'NO'
   document.documentElement.lang=no?'nb':'en'
   $('theme').innerHTML=icon(day?'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z':'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0')
+  if(mapPage)$('mapTheme').innerHTML=$('theme').innerHTML
   $('theme').ariaLabel=tr('Day or night','Dag eller natt')
   $('full').innerHTML=icon('M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6')
   $('full').ariaLabel=tr('Fullscreen','Fullskjerm')
@@ -559,7 +560,7 @@ async function load() {
   if(docking||demo||busy||pending) return
   pending=true
   try {
-    const res=await fetch(api+'dashboard'+(mapPage?'?coast='+encodeURIComponent(mapKey)+"&chart="+encodeURIComponent(mapRevision)+(marine.limits?'&limits=1':''):radarPage&&mapAllowed()&&showCoast?'?coast='+encodeURIComponent(landKey):''),{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
+    const res=await fetch(api+'dashboard'+(mapPage?'?coast='+encodeURIComponent(mapKey)+"&chart="+encodeURIComponent(mapRevision)+(marine.mapTrail?'&trail=1':'')+(marine.limits?'&limits=1':'')+(marine.mapAIS||marine.mapP2P?'&traffic='+(marine.mapAIS&&marine.mapP2P?'both':marine.mapAIS?'ais':'p2p'):''):radarPage&&mapAllowed()&&showCoast?'?coast='+encodeURIComponent(landKey):''),{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
     if(!res.ok) throw Error(res.status)
     const next=await res.json()
     if(busy) return

@@ -21,7 +21,7 @@ test('Chart bounds prevent dragging beyond loaded area',()=>{
  const view=chartView(0,0,1280,800,1400,48)
  for(const span of [1,10000]){
    const next=moveChart(view,point(320,300,100),point(1e5,-1e5,span))
-   assert.equal(next.width,span===1?2100:350)
+   assert.equal(next.width,span===1?view.maxWidth:350)
    for(const x of [0,1280])for(const y of [0,800]){
      assert.ok(location(next,point(x,y)).every(n=>Math.abs(n)<=2000))
    }
@@ -40,4 +40,13 @@ test('Lifting a finger continues panning and cancellation ends the gesture once'
  el.onpointercancel(e(2,305))
  el.onlostpointercapture(e(2,305))
  assert.deepEqual(changes,[[point(150,80,100),point(200,80,200)],[point(300,80),point(305,80)],[null,null]])
+})
+
+test('Full zoom fits the loaded tile at every orientation',()=>{
+ for(const [w,h] of [[1280,800],[400,900],[700,700]])for(let a=0;a<360;a+=5){
+   const v=chartView(450,-350,w,h,9000,a)
+   assert.ok(v.width>2800&&v.width<=3998)
+   for(const x of [0,w])for(const y of [0,h])
+     assert.ok(location(v,point(x,y)).every(n=>Math.abs(n)<=2000))
+ }
 })

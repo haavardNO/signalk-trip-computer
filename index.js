@@ -288,6 +288,9 @@ module.exports=app=>{
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },
         limit:req.query?.limits?speedZones.read(radar.own.pos,t,radar.own,coast):null,
+        trail:coast&&req.query.trail==='1'&&computer.trip?computer.trail:undefined,
+        traffic:coast&&['ais','p2p','both'].includes(req.query.traffic)
+          ?require('./buddy').traffic(app,radar.own.pos.value,t,req.query.traffic,radar.targets):undefined,
         radar:radar.read(t),
         coast:coast?readMap(coast,req.query):null,
         telemetry:telemetry.read(t,computer,dock.read(t)),
