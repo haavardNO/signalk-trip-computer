@@ -50,3 +50,24 @@ test('Full zoom fits the loaded tile at every orientation',()=>{
      assert.ok(location(v,point(x,y)).every(n=>Math.abs(n)<=2000))
  }
 })
+test('Traffic card range trend projects both velocities onto the bearing',()=>{
+ const {rangeRate}=require('./public/map-touch')
+ const own={speed:6,course:90}
+ const target={bearing:90,speed:6,course:90,age:2}
+ assert.equal(rangeRate(own,target),0)
+ assert.ok(rangeRate(own,{...target,course:270})<0)
+ assert.ok(rangeRate(own,{...target,speed:9})>0)
+ assert.equal(rangeRate(own,{...target,age:31}),null)
+ assert.equal(rangeRate(own,{...target,course:null}),null)
+})
+test('Target taps tolerate jitter but dragging, pinch and cancellation never select',()=>{
+ const el={setPointerCapture(){},querySelector:()=>true,getBoundingClientRect:()=>({left:0,top:0})}
+ const taps=[]
+ chartPointers(el,()=>{},id=>taps.push(id))
+ const press=(id,x,type='pointerup')=>({pointerId:id,button:0,type,clientX:x,clientY:40,target:{closest:()=>({targetKey:'Fredli'})}})
+ el.onpointerdown(press(1,30));el.onpointermove(press(1,33));el.onpointerup(press(1,33))
+ el.onpointerdown(press(1,30));el.onpointermove(press(1,90));el.onpointerup(press(1,30))
+ el.onpointerdown(press(1,30));el.onpointerdown(press(2,90));el.onpointerup(press(2,90));el.onpointerup(press(1,30))
+ el.onpointerdown(press(1,30));el.onpointercancel(press(1,30,'pointercancel'))
+ assert.deepEqual(taps,['Fredli'])
+})

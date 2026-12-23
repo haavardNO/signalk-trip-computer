@@ -212,7 +212,7 @@ $('prefs').onsubmit=async e=>{
   localStorage.tcLayout=layout
   delete prefs.layout
   localStorage.setItem(storageKey,JSON.stringify(prefs))
-  if(demo) data=sample()
+  if(demo) data=data?.coast?{...data,profile:{...data.profile,...sample().profile}}:sample()
   render()
 }
 function showLogo(name) {
@@ -441,7 +441,9 @@ function render() {
   $('cockpit').hidden=!mapPage
   document.body.classList.toggle('mapping',mapPage)
   if(mapPage)drawCockpit()
-  else if(chartCenter||chartGesture)followBoat()
+  else if(!radarPage&&(chartCenter||chartGesture))followBoat()
+  if(!radarPage)returnFromRadar=false
+  zoneInfo()
   const day=document.documentElement.classList.contains('day')
   showLogo(data?.profile?.sync?data.profile.logo:prefs.boat||data?.profile?.logo)
   $('menuHandle').ariaLabel=tr('Toggle menu','Vis eller skjul meny')
@@ -452,7 +454,12 @@ function render() {
   $('summary').textContent=tr('Electrical','Elektrisk')
   $('health').ariaLabel='Status'
   $('health').innerHTML=icon('M1 12h5l4-9 4 18 4-9h5')
-  $('health').onclick=()=>$('statusBox').showModal()
+  $('diagnosticTitle').textContent=tr('Performance and storage','Ytelse og lagring')
+  $('diagnosticRefresh').textContent=tr('Refresh','Oppdater')
+  $('health').onclick=()=>{
+    $('statusBox').showModal()
+    if($('diagnosticPanel').open)readDiagnostics()
+  }
   $('buddy').setAttribute('aria-pressed',radarPage)
   $('radarPage').hidden=!radarPage
   if(radarPage)drawRadar()
@@ -556,15 +563,29 @@ function render() {
   $('action').classList.toggle('start',!r.active)
   $('action').disabled=$('hold').disabled=busy||offline
 }
+let trailCache=null
+function receiveTrail(next){
+  if(!next.track){trailCache=null;return}
+  if(next.offset){
+    if(trailCache?.id!==next.track||trailCache.points.length!==next.offset){
+      trailCache=null
+      delete next.trail
+      return
+    }
+    trailCache.points.push(...next.trail)
+  }else trailCache={id:next.track,points:next.trail}
+  next.trail=trailCache.points
+}
 async function load() {
   if(docking||demo||busy||pending) return
   pending=true
   try {
-    const res=await fetch(api+'dashboard'+(mapPage?'?coast='+encodeURIComponent(mapKey)+"&chart="+encodeURIComponent(mapRevision)+(marine.mapTrail?'&trail=1':'')+(marine.limits?'&limits=1':'')+(marine.mapAIS||marine.mapP2P?'&traffic='+(marine.mapAIS&&marine.mapP2P?'both':marine.mapAIS?'ais':'p2p'):''):radarPage&&mapAllowed()&&showCoast?'?coast='+encodeURIComponent(landKey):''),{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
+    const res=await fetch(api+'dashboard'+(mapPage?'?coast='+encodeURIComponent(mapKey)+"&chart="+encodeURIComponent(mapRevision)+(marine.mapTrail?'&trail=1'+(trailCache?'&track='+encodeURIComponent(trailCache.id)+'&after='+trailCache.points.length:''):'')+(marine.limits?'&limits=1':'')+(marine.mapAIS||marine.mapP2P?'&traffic='+(marine.mapAIS&&marine.mapP2P?'both':marine.mapAIS?'ais':'p2p'):''):radarPage&&mapAllowed()&&showCoast?'?coast='+encodeURIComponent(landKey):''),{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
     if(!res.ok) throw Error(res.status)
     const next=await res.json()
     if(busy) return
     if(!next.live?.display) throw Error()
+    receiveTrail(next)
     data=next
     offline=false
     if(!command) error=''
@@ -669,7 +690,7 @@ function tripTables(r) {
   const finished=summary||r.endTime!=null
   $('reportTitle').textContent=finished?tr('Last trip','Siste tur'):names()[r.state]
   $('switchTrip').hidden=!data.last||!data.live.active
-  $('switchTrip').textContent=summary?tr('Current trip','Pågående tur'):tr('Last trip','Siste tur')
+  $('switchTrip').textContent=summary?tr('Show current trip','Vis pågående tur'):tr('Show last trip','Vis siste tur')
   if(r.startTime==null && !r.active) {
     $('tables').textContent=tr('No trip recorded yet','Ingen tur registrert ennå')
     return
@@ -693,6 +714,9 @@ function tripTables(r) {
     ...(limits.planingKnots?[[tr('On plane','I plan')+(limits.planingKnots?' ≥ '+number(limits.planingKnots,'kn'):''),time(x.planingTime)],
     [tr('Share of trip on plane','Andel av turen i plan'),number(x.planingTime!=null&&r.tripTime?100*x.planingTime/r.tripTime:null,'%')]]:[]),
     [tr('Idle','Tomgang')+(limits.idleRPM?' ≤ '+limits.idleRPM+' rpm':''),time(x.idleTime)],
+  ])
+  const coverage=table(tr('Data coverage','Datadekning'),[
+    [tr('Fuel data coverage','Dekning av forbruksdata'),number(d.fuelCoveragePercent,'%')],
     [tr('Speed coverage','Dekning av fartsdata'),number(x.speedCoverage,'%')],
     [tr('RPM coverage','Dekning av turtallsdata'),number(x.rpmCoverage,'%')]
   ])
@@ -704,7 +728,6 @@ function tripTables(r) {
   const costs=table(tr('Diesel and cost','Diesel og kostnader'),[
     [tr('Diesel used','Diesel brukt'),number(d.fuelUsedLitres,'L',2)],
     [tr('Peak total flow','Maks totalt'),number(x.peakLPH,lph)],
-    [tr('Fuel data coverage','Dekning av forbruksdata'),number(d.fuelCoveragePercent,'%')],
     [tr('Diesel price','Dieselpris'),number(limits.dieselPrice||null,'kr/L',2)],
     [tr('Estimated cost','Anslått kostnad'),number(x.cost,'kr',2)],
     [tr('Cost per mile','Kostnad per nm'),number(x.costPerNM,'kr/nm',2)]
@@ -729,7 +752,9 @@ function tripTables(r) {
   }).join('')
   const estimated=Object.values(r.engines).some(m=>(!finished&&m.loadEstimated)||m.averageLoadEstimated||m.peakLoadEstimated)
   const legend=estimated?'<p>'+tr('≈ Load estimated from fuel flow','≈ Belastning anslått fra drivstofforbruk')+'</p>':''
-  $('tables').innerHTML='<div>'+trip+mode+battery+'</div><div>'+flow+engines+legend+costs+'</div>'
+  const opened=$('tables').querySelector('details')?.open
+  const more='<details'+(opened?' open':'')+'><summary>'+tr('Data coverage','Datadekning')+'</summary>'+coverage+'</details>'
+  $('tables').innerHTML='<div>'+trip+mode+battery+more+'</div><div>'+flow+engines+legend+costs+'</div>'
 }
 
 function dockDemo(){
@@ -1005,3 +1030,38 @@ async function refreshRain(){
   dock.hidden=!raining
   dock.innerHTML=raining?card:''
 }
+
+async function readDiagnostics(){
+ const out=$('diagnosticRows')
+ if(demo){out.textContent=tr('Demo · no server connected','Demo · ingen server tilkoblet');return}
+ out.textContent=tr('Reading…','Henter …')
+ try{
+   const response=await fetch(api+'diagnostics',{cache:'no-store',signal:AbortSignal.timeout?.(5000)})
+   if(!response.ok)throw Error()
+   const m=await response.json()
+   const bytes=n=>Number.isFinite(n)?fmt(n/1048576,2)+' MiB':'—'
+   const rows=[
+     [tr('Signal K process · RAM','Signal K-prosess · RAM'),bytes(m.rss)],
+     [tr('JS heap used','JS-minne i bruk'),bytes(m.heap)],
+     [tr('Chart cache','Kartlager'),bytes(m.cacheBytes)],
+     [tr('Track points','Sporpunkter'),m.points],
+     [tr('Trip saves','Turlagringer'),m.writes+' · '+bytes(m.written)],
+     [tr('Dashboard requests','Dashboard-kall'),m.requests],
+     [tr('Response data','Sendt fra dashboard'),bytes(m.bytes)],
+     [tr('Processing · last / avg','Behandling · sist / snitt'),fmt(m.lastMs,2)+' / '+fmt(m.totalMs/m.requests,2)+' ms']
+   ]
+   out.replaceChildren()
+   for(const [name,value] of rows){
+     const el=document.createElement('div'),v=document.createElement('strong')
+     v.textContent=value
+     el.append(name,v)
+     out.append(el)
+   }
+   const note=document.createElement('p')
+   note.textContent=tr('Memory covers the whole Signal K process. Counters since plugin start. Traffic covers dashboard responses only.',
+     'Minne gjelder hele Signal K-prosessen. Tellere siden pluginstart. Trafikk gjelder bare svar fra dashboardet.')
+   out.append(note)
+ }catch{out.textContent=tr('Diagnostics unavailable','Diagnostikk utilgjengelig')}
+}
+$('diagnosticPanel').ontoggle=()=>{if($('diagnosticPanel').open)readDiagnostics()}
+$('diagnosticRefresh').onclick=readDiagnostics

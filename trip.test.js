@@ -1335,3 +1335,99 @@ test('Automatic trip includes pre-roll track and bounds long recordings',()=>{
  assert.equal(c.trail[0][0],c.trip.startTime)
  assert.equal(c.trail.at(-1)[0],20000)
 })
+
+test('Dashboard resumes the active track, resets invalid cursors and measures checkpoints',async t=>{
+ const path=require('node:path')
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'tc-track-'))
+ let clock=Date.now(),send,body
+ t.mock.method(Date,'now',()=>clock)
+ const routes={}
+ const plugin=require('./index')({getDataDirPath:()=>dir,setPluginStatus(){},handleMessage(){},
+   subscriptionmanager:{subscribe(s,u,e,cb){send=cb}}})
+ plugin.registerWithRouter({get(k,f){routes[k]=f},post(k,f){routes[k]=f}})
+ const res={set(){return this},json(v){body=v},getHeader(){return 123}}
+ const action=action=>routes['/control/:action']({params:{action},is:()=>true},res)
+ const gps=(seconds,y)=>{
+   clock+=seconds*1000
+   send({updates:[{values:[{path:'navigation.position',value:point(y)},{path:'navigation.speedOverGround',value:3}]}]})
+ }
+ const read=(track,after)=>{
+   routes['/dashboard']({query:{coast:'',trail:'1',track,after}},res)
+   return body
+ }
+ const stats=async()=>{await routes['/diagnostics']({},res);return body}
+ plugin.start()
+ t.after(()=>{plugin.stop();fs.rmSync(dir,{recursive:true,force:true})})
+ action('start')
+ gps(1,0)
+ const file=path.join(dir,'buddy-coast-v1','60_5.json')
+ fs.mkdirSync(path.dirname(file),{recursive:true})
+ fs.writeFileSync(file,JSON.stringify({key:'60_5',lat:60,lon:5,paths:[]}))
+ read()
+ for(let i=0;i<50&&!body.track;i++){
+   await new Promise(done=>setTimeout(done,5))
+   read()
+ }
+ const {track,trail}=body
+ assert.ok(track)
+ assert.equal(trail.length,1)
+ gps(4,12)
+ assert.equal(read(track,'1').trail.length,1)
+ assert.equal(read(track,'2').trail.length,0)
+ assert.equal(read('old','1').trail.length,2)
+ assert.equal(read(track,'3').offset,0)
+ const first=await stats()
+ assert.equal(first.points,2)
+ assert.equal(first.bytes,first.requests*123)
+ assert.ok(first.cacheBytes>0)
+ gps(600,100)
+ const saved=(await stats()).writes
+ gps(10,130)
+ assert.equal((await stats()).writes,saved)
+ gps(50,280)
+ assert.equal((await stats()).writes,saved+1)
+ action('stop')
+ assert.equal(read(track,2).trail,undefined)
+ assert.equal((await stats()).writes,saved+2)
+})
+
+test('Individual battery SOC never substitutes for the shunt or changes trip SOC',()=>{
+  const opts={battery:'house',pack1Path:'bms.one.soc',pack2Path:'bms.two.soc',pack3Path:'bms.three.soc'}
+  const sensor=new (require('./telemetry'))(opts)
+  const c=new Computer(opts)
+  c.input(1,{soc:.6})
+  c.command(1,'start')
+  c.input(2,{soc:.7})
+  sensor.input(opts.pack1Path,.8,2)
+  sensor.input(opts.pack2Path,0,2)
+  sensor.input(opts.pack3Path,1,2)
+  sensor.input(opts.pack1Path,.1,1)
+  const live=sensor.read(2,c,{})
+  assert.equal(live.soc,70)
+  assert.deepEqual(live.packs,[{number:1,soc:80},{number:2,soc:0},{number:3,soc:100}])
+  assert.equal(formatted(c.report(2)).display.socChangePercentagePoints,10)
+  sensor.input(opts.pack2Path,82,3)
+  assert.equal(sensor.read(3,c,{}).packs[1].soc,null)
+  assert.equal(sensor.read(65,c,{}).soc,null)
+  assert.equal(sensor.read(65,c,{}).packs[0].soc,80)
+  assert.equal(sensor.read(123,c,{}).packs[0].soc,null)
+})
+
+test('Electrical separates AC shore power from DC charging and hides unconfigured readings',()=>{
+  const Telemetry=require('./telemetry')
+  const c=new Computer()
+  const basic=new Telemetry({}).read(1,c,{})
+  assert.deepEqual(basic.packs,[])
+  assert.deepEqual(basic.solarSources,[])
+  const meter=new Telemetry({victronLayout:true,shorePowerPath:'ac.power',chargerCurrentPath:'dc.charger',
+    chargerStagePath:'dc.stage',fixedpowerPath:'roof.watts'})
+  for(const [p,v] of [['ac.power',328],['dc.charger',18],['dc.stage','Bulk'],['roof.watts',186],
+    ['electrical.solar.mobile.power',95],['electrical.batteries.fomleMonitor.current',32.2]])meter.input(p,v,0)
+  const r=meter.read(1,c,{})
+  assert.deepEqual([r.amps,r.shorePower,r.chargerCurrent,r.chargerStage],[32.2,328,18,'Bulk'])
+  assert.deepEqual(r.sun,[[1,186,95]])
+  assert.deepEqual(r.solarSources,['fixed','mobile'])
+  assert.equal(meter.read(11,c,{}).chargerCurrent,null)
+  assert.equal(meter.read(61,c,{}).shorePower,null)
+  assert.equal(meter.read(121,c,{}).chargerStage,null)
+})

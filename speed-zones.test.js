@@ -92,3 +92,40 @@ test('WFS reader accepts the documented Arendal zone and rejects ambiguous buffe
  assert.throws(()=>parse(xml.replace('>100<','>ukjent<')),/buffer/)
  assert.throws(()=>parse(xml.replace('<wfs:FeatureCollection>', '<wfs:FeatureCollection next="more">')),/Incomplete/)
 })
+
+test('Zone details explain GPS, coverage, shore distance and rule without inventing a speed',()=>{
+ const service=require('./speed-zones').speedZones('')
+ assert.equal(service.read(null,1),null)
+ assert.equal(service.status().state,'gps')
+ assert.equal(service.read({at:1,value:{latitude:0,longitude:0}},1),null)
+ assert.equal(service.status().state,'outside')
+ const details={}
+ assert.equal(lookup([base],position,july,{details}),null)
+ assert.equal(details.reason,'coast')
+ const summer={}
+ assert.equal(lookup([base],position,july,{coast:land(145),details:summer}).speed,30)
+ assert.deepEqual(summer,{buffer:100,shore:145,from:101,to:1231})
+})
+
+test('Expired zones and a 504 give unknown with retry information and no repeated download',async t=>{
+ const fs=require('node:fs/promises')
+ const dir=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'tc-zones-'))
+ const api=require('./speed-zones').speedZones(dir)
+ const real=global.fetch
+ t.after(async()=>{global.fetch=real;api.stop();await fs.rm(dir,{recursive:true,force:true})})
+ let calls=0
+ global.fetch=async()=>{calls++;return new Response('',{status:504,headers:{'retry-after':'90'}})}
+ const read=()=>api.read({at:20,value:{latitude:58.43,longitude:8.8}},20)
+ const file=dir+'/limits-58.4_8.8.xml'
+ await fs.writeFile(file,'<wfs:FeatureCollection></wfs:FeatureCollection>')
+ const old=new Date(Date.now()-90000000)
+ await fs.utimes(file,old,old)
+ assert.equal(read(),null)
+ assert.equal(api.status().state,'loading')
+ for(let i=0;i<100&&api.status().state==='loading';i++)await new Promise(resolve=>setTimeout(resolve,10))
+ assert.equal(api.status().http,504)
+ assert.equal(api.status().expired,true)
+ assert.ok(api.status().next>Date.now()+85000)
+ assert.equal(read(),null)
+ assert.equal(calls,1)
+})

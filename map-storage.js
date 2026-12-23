@@ -9,7 +9,7 @@ const groups=[
  ['buddy-coast-v1',/^\d+(?:\.\d+)?_\d+(?:\.\d+)?\.json$/],
  ['',/^limits-\d+(?:\.\d+)?_\d+(?:\.\d+)?\.xml$/]
 ]
-async function prune(dir,limit=quota){
+async function cacheFiles(dir){
  const list=[]
  for(const [folder,pattern] of groups){
    const base=path.join(dir,folder)
@@ -20,6 +20,10 @@ async function prune(dir,limit=quota){
      if(stat?.isFile())list.push({file,at:stat.mtimeMs,size:stat.size})
    }
  }
+ return list
+}
+async function prune(dir,limit=quota){
+ const list=await cacheFiles(dir)
  let total=list.reduce((s,f)=>s+f.size,0)
  for(const f of list.sort((a,b)=>a.at-b.at)){
    if(total<=limit)break
@@ -52,9 +56,9 @@ function schedule(signal,fn){
  return task
 }
 function backoff(response){
- if(![429,503].includes(response.status))return
+ if(![429,503,504].includes(response.status))return
  const raw=response.headers.get('retry-after')
  const until=Number(raw)>0?Date.now()+Number(raw)*1000:Date.parse(raw)
  next=Math.max(next,Date.now()+60000,until||0)
 }
-module.exports={store,ttl,prune,schedule,backoff}
+module.exports={cacheFiles,store,ttl,prune,schedule,backoff}

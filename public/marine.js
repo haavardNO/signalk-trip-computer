@@ -47,6 +47,8 @@ function fuelCount(){
 }
 function marineForm(){
  const layoutField=$('layout').parentElement
+ const boatFields=$('boatFields')
+ const driveField=$('dockDrive').parentElement
 
  const fuel=data?.profile?.fuel
  const two=fuelCount()===2
@@ -57,11 +59,12 @@ function marineForm(){
  const select=(k,title,items)=>field(k,title,items,!two&&slots[k]==='sb'?'bb':slots[k])
  const presets={auto:tr('Automatic','Automatisk'),tablet:tr('Full tablet','Helt nettbrett'),split:tr('Split tablet','Delt nettbrett'),phone:tr('Phone','Mobil')}
  const modes={auto:tr('Adaptive','Tilpass automatisk'),one:tr('One','Én'),two:tr('Two','To')}
- $('marineSettings').innerHTML='<details open><summary>'+tr('Instruments','Instrumenter')+'</summary>'+
+ $('marineSettings').innerHTML='<details open><summary>'+tr('This screen','Denne skjermen')+'</summary>'+
  field('preset',tr('Display profile','Skjermprofil'),presets,screenPreset)+
+ '<div id="dialPreview"></div><details><summary>'+tr('Customize overview','Tilpass oversikt')+'</summary>'+
  field('screen',tr('Gauge count','Antall klokker'),modes,marine.single?'one':marine.autoSplit?'auto':'two')+
  field('centerWidth',tr('Centre width · two gauges','Midtfelt · to klokker'),centerWidths,localStorage.tcCenterWidth||'100')+
- '<div id="layoutSlot"></div>'+
+ '<div id="layoutSlot"></div></details></details><details><summary>'+tr('Instruments','Instrumenter')+'</summary><div id="driveSlot"></div>'+
  '<details><summary>'+tr('Gauge fields','Instrumentfelt')+'</summary>'+
  select('bottom',tr('Lower arc','Nedre bue'),{auto:tr('Auto · rudder / load','Auto · ror / belastning'),angle:tr('Rudder / IPS','Ror / IPS'),...choices,...off})+
  select('left',tr('Left · single gauge','Venstre · én klokke'),choices)+select('right',tr('Right · single gauge','Høyre · én klokke'),choices)+
@@ -69,8 +72,8 @@ function marineForm(){
  '<details><summary>'+tr('Graphs and scales','Grafer og skalaer')+'</summary>'+
  check('sogGraph',tr('Speed / RPM graph','Farts- / RPM-graf'))+check('fuelGraph',tr('Fuel graph','Forbruksgraf'))+
  check('autoRpm',tr('Automatic RPM scale','Automatisk RPM-skala'))+
- check('classic',tr('Use server speed scale','Bruk serverens fartsskala'))+'</details></details>'+
- '<details><summary>'+tr('Map and offline storage','Kart og lokal lagring')+'</summary>'+
+ check('classic',tr('Use server speed scale','Følg Signal K for fartsskala'))+'<p id="scalePreview"></p></details></details>'+
+ '<details><summary>'+tr('Map and traffic','Kart og trafikk')+'</summary>'+
  check('mapEnabled',tr('Map tab and Buddy map on this device','Kart-fane og kartbakgrunn i Buddy på denne enheten'))+
  '<p>'+tr('Downloads areas near your GPS position to Signal K while the map is open. Up to 512 MiB.','Laster ned områder rundt GPS-posisjonen til Signal K mens kartet er åpent. Inntil 512 MiB.')+'</p>'+
  field('mapDialSize',tr('Gauge size','Klokkestørrelse'),{small:tr('Small','Liten'),normal:'Normal',large:tr('Large','Stor'),max:tr('Maximum','Maksimal')},mapDialSize)+
@@ -81,11 +84,35 @@ function marineForm(){
  check('mapVector',tr('10 min vector · constant COG and speed','10 min vektor · uendret kurs og fart over grunn'))+
  check('limits',tr('Indicative speed limits · experimental','Veiledende fartsgrenser · eksperimentelt'))+
  '<button id="mapPolicy" type="button">'+tr('Sources and privacy','Kilder og personvern')+'</button></details>'+
- '<details><summary>'+tr('Fuel','Drivstoff')+'</summary>'+
+ '<details><summary>'+tr('Boat and sensors','Båt og sensorer')+'</summary><p id="sensorSource"></p>'+
+ '<p>'+tr('Set sensor paths and trip detection in Signal K. Edit linked profiles in Loggbok.','Angi sensorstier og turdeteksjon i Signal K. Rediger tilknyttet båtprofil i Loggbok.')+'</p>'+
  (fuel?.count?'<p>'+tr('Diesel tanks','Dieseltanker')+' · '+fuel.count+' · '+(fuel.source==='Loggbok'?'Loggbok':'Signal K')+'</p>':
  field('tankCount',tr('Diesel tanks','Antall dieseltanker'),{'1':'1','2':'2'},String(fuelCount())))+
- '<p>'+tr('Set names, capacities and level paths in Signal K → Trip Computer → Fuel.','Angi navn, kapasitet og nivåstier i Signal K → Trip Computer → Fuel.')+'</p></details>'
+ '<p>'+tr('Set names, capacities and level paths in Signal K → Trip Computer → Fuel.','Angi navn, kapasitet og nivåstier i Signal K → Trip Computer → Fuel.')+'</p><div id="boatSlot"></div></details>'
+ $('boatSlot').append(boatFields)
  $('layoutSlot').append(layoutField)
+ $('driveSlot').append(driveField)
+ const profile=data?.profile||{}
+ $('sensorSource').textContent=[profile.imported?'Loggbok':tr('Manual','Manuelt'),profile.boatName,
+   tr('Engines','Motorer')+' '+(profile.engineCount||Object.keys(data?.live?.engines||{}).length),tr('Tanks','Tanker')+' '+fuelCount()].filter(Boolean).join(' · ')
+ const preview=()=>{
+   const single=$('opt-screen').value==='one'||($('opt-screen').value==='auto'&&splitView.matches)
+   for(const id of ['left','right'])$('opt-'+id).parentElement.hidden=!single
+   for(const id of ['centerWidth','diesel','fuelGraph'])$('opt-'+id).parentElement.hidden=single
+   const icon='<i></i>'
+   $('dialPreview').innerHTML=single?icon+'<span>'+tr('One gauge','Én klokke')+'</span>':icon+'<span>'+tr('Trip','Tur')+' · '+$('opt-centerWidth').value+' %</span>'+icon
+   const server=$('opt-classic').checked
+   const speed=data?.telemetry?.speed
+   const high=highSpeedLimit()
+   let max=server?speedScale(profile,speed,true)[0]:(speed>12||(!marine.classic&&highScale&&(speed==null||speed>10.5))?high:12)
+   if(server&&profile.scale==='Dynamic')while(max>0&&speed>max)max*=2
+   const limits=server?(profile.scale==='Automatic'?profile.lowKnots+' / '+profile.gaugeKnots+' kn':''):'12 / '+high+' kn'
+   $('scalePreview').textContent=tr('Overview and map','Oversikt og kart')+' · '+(server?'Signal K':'Trip Computer')+' '+limits+
+     (max?tr(' · Preview 0–',' · Forhåndsvisning 0–')+max+' kn':'')+
+     tr('. Orange 5 kn is a fixed reference.','. Oransje 5 kn er en fast referanse.')
+ }
+ for(const id of ['screen','centerWidth','classic'])$('opt-'+id).onchange=preview
+ preview()
  $('mapPolicy').onclick=()=>mapNotice()
  const updateMapFields=()=>{
    for(const id of ['opt-density','opt-mapTrail','opt-mapAIS','opt-mapP2P','opt-mapVector','opt-limits','opt-mapDialSize'])$(id).disabled=!$('opt-mapEnabled').checked
@@ -96,6 +123,7 @@ function marineForm(){
    const preset=$('opt-preset').value
    $('opt-screen').value=({auto:'auto',tablet:'two',split:'one',phone:'one'})[preset]
    $('layout').value=({auto:'auto',tablet:'full',split:'focus',phone:'focus'})[preset]
+   preview()
  }
 
 }
@@ -137,10 +165,16 @@ function metricSlot(d,key){
 }
 function marineDemo(d){
  const speed=12.4,rate=d.currentLitresPerHour
- return {aftCabin:19.4,cockpit:23.2,cabin:21.1,refrigerator:4.2,coolBox:6.8,speed,rate,angle:12,load:47,soc:74.8,bb:.68,sb:.52,amps:14.2,alt:0,loads:6.4,start:12.68,voltage:13.62,
+ return {aftCabin:19.4,cockpit:23.2,cabin:21.1,refrigerator:4.2,coolBox:6.8,speed,rate,angle:12,load:47,soc:74.8,bb:.68,sb:.52,amps:32.2,victron:true,chargerStage:'Bulk',chargerCurrent:18,chargerVoltage:13.74,
+ shorePower:328,shoreVoltage:230,shoreCurrent:1.5,solarSources:['fixed','mobile'],
+ powerSources:['chargerCurrent','chargerVoltage','chargerStage','shorePower','shoreVoltage','shoreCurrent'],
+ packs:[{number:1,soc:75.2},{number:2,soc:74.6},{number:3,soc:73.8}],alt:0,loads:6.4,start:12.68,voltage:13.62,
  fixedpower:186,mobilepower:95,fixedcurrent:13.65,mobilecurrent:6.98,fixedenergyToday:4536000,mobileenergyToday:2088000,
  t:3600,rows:Array.from({length:201},(_,i)=>{const k=Math.sin((i-200)/10);return [3000+i*3,speed+k,rate+2*k,(rate+2*k)/(speed+k),2000+150*k,2020+125*k]}),
- sun:Array.from({length:181},(_,i)=>[i*20,186+10*Math.sin((i-180)/11),95+23*Math.sin((i-180)/8)])}
+ sun:Array.from({length:181},(_,i)=>{
+   const t=i-180,clouds=1-.45*Math.exp(-(((t+60)/9)**2))-.25*Math.exp(-(((t+126)/19)**2))
+   return [i*20,(186+t*.28+5*Math.sin(t/6)+2*Math.sin(t*3))*clouds,(95+t*.2+6*Math.sin(t/9)+3*Math.sin(t*.93))*clouds]
+ })}
 }
 function historyLine(d,solar,col,color){
  const rows=solar?d.sun:d.rows
@@ -329,6 +363,7 @@ function easeScale(node,max,values){
    animation.onfinish=()=>path.setAttribute('d',finalPath)
  })
 }
+function highSpeedLimit(){return (prefs.hull||data?.profile?.hull)==='Planing'?35:26}
 function marineGauges(r,unit,cockpit=false){
  const t=data.telemetry||{rows:[],speed:r.display.currentSpeedKnots,rate:r.display.currentLitresPerHour,per:r.display.currentLitresPerNM,soc:r.details?.currentSoc}
  const single=singleGauge()
@@ -344,12 +379,13 @@ function marineGauges(r,unit,cockpit=false){
  })
  const d={...t,total,motors,twin:motors.length===2}
  dockMode(overviewArc,d.speed)
- let max=d.speed>12?((prefs.hull||data.profile.hull)==='Planing'?35:26):12
+ let max=12
  if(marine.classic){
    const [limit,fixed]=speedScale(data.profile,d.speed,false)
    max=limit||max
    if(!fixed)while(d.speed>max)max*=2
  }
+ else [max]=speedScale({scale:'Automatic',lowKnots:12,gaugeKnots:highSpeedLimit(),hysteresis:1.5},d.speed,false)
  d.speedMax=max
  d.rpmMax=Math.max(1,...entries.map(([,m])=>m.maxRPM||3800))
  const profile=data.profile||{}
@@ -357,6 +393,7 @@ function marineGauges(r,unit,cockpit=false){
  const rpmLimit=rpmScale(motors,d.rpmMax,d.baltic?1800:2000)
  if(cockpit){
    const fuelMax=distanceMode?Math.max(5,Math.ceil((d.per||0)/5)*5):total
+   if(splitView.matches)return {speed:face(d,true,d.speed,max,'kn',marine.arc,false,'speed'),rpm:'',fuel:''}
    return {
      rpm:face(d,true,motors[0]?.value,rpmLimit,'RPM',marine.arc,marine.sogGraph,'rpm'),
      speed:face(d,true,d.speed,max,'kn',marine.arc,marine.sogGraph,'speed'),
@@ -434,46 +471,56 @@ function drawElectric(){
  const d=data?.telemetry
  const host=$('energy')
  if(!d){host.textContent=tr('Waiting for Signal K','Venter på Signal K');return}
- const gold='var(--gold)',blue='var(--blue)',muted='var(--muted)'
- const net=d.amps,tone=net==null?muted:net>=0?'var(--green)':gold
  const value=(x,u,p=1)=>Number.isFinite(x)?fmt(x,p)+' '+u:'—'
- const sum=(a,b)=>a==null||b==null?null:a+b
- const kwh=j=>value(j==null?null:j/3600000,'kWh',2)
- const fixed=d.fixedpower,mobile=d.mobilepower
- const netText=(net>0?'+':'')+value(net,'A')
- function wire(path,on,color){return `<path d="${path}" stroke="var(--line)" stroke-width="3" fill="none"/>`+(on?`<path class="pulse" d="${path}" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3 10"/>`:'')}
- function tile(x,y,label,val,c){return `<g transform="translate(${x} ${y})"><rect x="-53" width="106" height="48" rx="10" fill="var(--inner)" stroke="var(--line)"/><text y="17" fill="var(--muted)" font-size="11">${label}</text><text y="37" fill="${c}" font-size="16" font-weight="600">${val}</text></g>`}
- const drawing=`<svg viewBox="0 0 360 184" text-anchor="middle">
- ${wire('M58 50V56Q58 70 72 70H166Q180 70 180 84V90',d.alt>0,blue)}
- ${wire('M180 50V90',fixed>0,gold)}
- ${wire('M302 50V56Q302 70 288 70H194Q180 70 180 84V90',mobile,gold)}
- ${wire(net>=0?'M180 90H130Q103 90 103 116V134':'M103 134V116Q103 90 130 90H180',!!net,tone)}
- ${wire('M180 90H230Q257 90 257 116V134',d.loads>0,blue)}
- <circle cx="180" cy="90" r="5" fill="white"/>
- ${tile(58,2,tr('Alternator','Dynamo'),value(d.alt,'A'),d.alt?blue:muted)}
- ${tile(180,2,tr('Fixed solar','Fast solcelle'),value(fixed,'W',0),gold)}
- ${tile(302,2,tr('Mobile solar','Mobil solcelle'),value(mobile,'W',0),mobile?gold:muted)}
- ${tile(103,134,!net?tr('Bank','Bank'):net>0?tr('Charging','Lading'):tr('Discharging','Utlading'),netText,tone)}
- ${tile(257,134,tr('Loads','Forbruk'),value(d.loads,'A'),blue)}</svg>`
+ const signed=(v,u)=>(v>0?'+':'')+value(v,u)
+ const missing=tr('No data','Mangler data')
  const row=(label,text)=>`<div class="erow"><span>${label}</span><b>${text}</b></div>`
- const solar=(k,label,col)=>`<article><h3>☼ ${label}</h3><strong>${value(d[k+'power'],'W',0)}</strong>
- <svg viewBox="78 158 144 38">${historyLine(d,true,col,gold).svg}</svg>
- <small>${tr('Power · last hour','Effekt · siste time')}</small>
- ${row(tr('Charging','Ladestrøm'),value(d[k+'current'],'A'))}
- ${row(tr('Today','I dag'),kwh(d[k+'energyToday']))}</article>`
- const delta=data.live.display.socChangePercentagePoints
- host.innerHTML=`<article><h3>${tr('Energy flow','Energiflyt')}${demo?' · DEMO':''}</h3>${drawing}</article>
- <article><h3>${tr('House bank','Forbruksbank')}</h3><strong>${value(d.soc,'%',0)}</strong>
- <progress max="100" value="${d.soc??0}"></progress>
- ${row(tr('This trip','På turen'),(delta>0?'+':'')+value(delta,'pp'))}
- ${row(tr('Net current','Nettostrøm'),netText)}
- ${row(tr('House bank','Forbruksbank'),value(d.voltage,'V',2))}
- <div id="electricVoltages"></div></article>
- <article class="etotal">${row(tr('Solar','Solkraft'),value(sum(fixed,mobile),'W',0))}
- ${row(tr('Solar current','Solstrøm'),value(sum(d.fixedcurrent,d.mobilecurrent),'A'))}
- ${row(tr('Today','I dag'),kwh(sum(d.fixedenergyToday,d.mobileenergyToday)))}</article>
- ${solar('fixed',tr('Fixed solar','Fastmontert solcelle'),1)}
- ${solar('mobile',tr('Mobile solar','Mobil solcelle'),2)}`
+ const meter=(v,color)=>`<div class="energyMeter" style="--charge:${color}"><i style="width:${Number.isFinite(v)?Math.min(100,Math.max(0,v)):0}%"></i></div>`
+ const net=d.amps,delta=data.live?.display?.socChangePercentagePoints
+ const packs=d.packs||[],readings=packs.map(p=>p.soc).filter(Number.isFinite)
+ const spread=readings.length===packs.length&&readings.length>1?value(Math.max(...readings)-Math.min(...readings),'pp'):''
+ const active=k=>d.powerSources?.includes(k)||d[k]!=null
+ const source=(key,title,product,main,fields)=> {
+   const keys=[main,...fields].filter(([id])=>active(key+id))
+   if(!keys.length)return ''
+   const [[id,unit,precision],...rest]=keys
+   const format=([field,u,p])=>field==='Stage'?'<span id="chargePhase"></span>':value(d[key+field],u,p)
+   const empty=d[key+id]==null
+   return `<article class="supply ${key}"><h3>${title}<small>${d.victron?product:key==='shore'?'AC':'DC'}</small></h3>
+    <strong class="${empty?'missing':''}">${empty?missing:format([id,unit,precision])}</strong>
+    <div class="supplyMeta">${rest.map(format).join(' · ')}</div></article>`
+ }
+ const solar=d.solarSources||['fixed','mobile']
+ const total=field=>solar.every(k=>Number.isFinite(d[k+field]))?solar.reduce((a,k)=>a+d[k+field],0):null
+ const kwh=j=>value(j==null?null:j/3600000,'kWh',2)
+ const panel=k=>{
+   const fixed=k==='fixed',color=fixed?'var(--gold)':'var(--blue)'
+   const label=fixed?tr('Roof','Tak'):tr('Mobile','Mobilt')
+   return `<article class="sunPanel" style="--accent:${color}"><h3>${d.victron?'SmartSolar':tr('Solar','Solcelle')} · ${label}<small>60 min</small></h3>
+    <div class="sunRead"><strong>${d[k+'power']==null?missing:value(d[k+'power'],'W',0)}</strong>
+    <span>${value(d[k+'current'],'A')}</span></div>
+    <svg preserveAspectRatio="none" viewBox="78 158 144 38">${historyLine(d,true,fixed?1:2,color).svg}</svg>
+    ${row(tr('Today','I dag'),kwh(d[k+'energyToday']))}</article>`
+ }
+ const bank=`<article class="bank"><h3>${tr('House bank','Forbruksbank')}<small>${d.victron?'BMV-712':'SOC'}</small></h3>
+ <div class="balance"><strong>${value(d.soc,'%',1)}</strong>
+ <b style="color:var(--${net<0?'gold':'green'})">${signed(net,'A')}<small>${net==null?missing:net>0?tr('Charging','Lading'):net<0?tr('Discharging','Utlading'):tr('Balanced','I balanse')}</small></b></div>
+ ${meter(d.soc,'var(--green)')}
+ ${row(tr('This trip','På turen'),signed(delta,'pp'))}
+ ${row(tr('House voltage','Bankspenning'),value(d.voltage,'V',2))}
+ <div id="electricVoltages"></div>
+ ${d.alt==null?'':row(tr('Alternator','Dynamo'),value(d.alt,'A'))}
+ ${d.loads==null?'':row(tr('Loads','Forbrukere'),value(d.loads,'A'))}</article>`
+ const individual=packs.length?`<article class="packs"><h3>${tr('Individual batteries','Enkeltbatterier')}<small>ESP32</small></h3>
+ ${packs.map(p=>`<div class="pack"><span>${tr('Battery','Batteri')} ${p.number}</span>${meter(p.soc,'var(--blue)')}<b>${p.soc==null?missing:value(p.soc,'%',1)}</b></div>`).join('')}
+ ${spread?row(tr('Highest − lowest','Høyeste − laveste'),spread):''}</article>`:''
+ const inputs=source('shore',tr('Shore power','Landstrøm'),'Shelly EM',['Power','W',0],[['Voltage','V',0],['Current','A']])+
+   source('charger',tr('Charger','Lader'),'Phoenix IP43 12/50',['Current','A'],[['Voltage','V',2],['Stage']])
+ const sun=solar.length?`<div class="solarSum"><b>${tr('Solar','Solkraft')}</b><b>${value(total('power'),'W',0)}</b><span>${value(total('current'),'A')}</span><span>${tr('Today','I dag')} · ${kwh(total('energyToday'))}</span></div>${solar.map(panel).join('')}`:''
+ host.innerHTML=`<div class="powerTitle">${d.victron?'Victron · Cerbo GX':'Signal K'} ${demo?' · DEMO':''}</div>
+ <div class="powerCol">${bank}${individual}</div>
+ ${inputs||sun?`<div class="generation">${inputs}${sun}</div>`:''}`
+ if($('chargePhase'))$('chargePhase').textContent=d.chargerStage||'—'
  const voltages=d.voltageMeasurements??[{name:tr('Starter','Startbatteri'),value:d.start}]
  for(const reading of voltages){
    const item=document.createElement('div')
@@ -590,7 +637,29 @@ function tripTrail(m,k,rotation){
  }
  return '<g transform="rotate('+(-rotation)+') scale('+k+') translate('+(-m.x)+' '+(-m.y)+')" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'" stroke="var(--water)" stroke-width="'+5/k+'"/><path class="tripTrail" d="'+path+'" stroke="var(--trail)" stroke-width="'+2.6/k+'"/></g>'
 }
-function trafficLayer(targets,k,rotation,bx,by){
+let selectedTraffic=null,returnFromRadar=false
+function showTraffic(id){
+ selectedTraffic=id
+ const panel=$('trafficPanel')
+ const b=id&&data?.traffic?.find(item=>item.id===id)
+ panel.hidden=!b||!(b.peer?marine.mapP2P:marine.mapAIS)
+ if(panel.hidden){selectedTraffic=null;return}
+ const radar=demo?demoRadar:data.radar
+ const source=b.both?'P2P + AIS':b.peer?'P2P':'AIS'
+ $('trafficName').textContent=b.name||b.id.split(':').pop()
+ $('trafficSource').textContent=source+' · '+Math.max(0,Math.round(b.age))+' s'
+ $('trafficDistance').textContent=fmt(b.distance,0)+' m'
+ $('trafficSpeed').textContent=Number.isFinite(b.speed)?fmt(b.speed,1)+' kn':'—'
+ $('trafficCourse').textContent=Number.isFinite(b.course)?Math.round(b.course)%360+'°':'—'
+ const linked=radar?.boats?.find(item=>item.id===b.buddyId)
+ const line=$('trafficTrend')
+ line.innerHTML=rangeRows(radar,linked||b)
+ const buddy=$('trafficBuddy')
+ buddy.hidden=!b.buddyId||!radar?.boats?.some(item=>item.id===b.buddyId)
+ buddy.onclick=()=>{returnFromRadar=true;chosenBuddy=b.buddyId;showTraffic(null);$('buddy').click()}
+ $('trafficClose').onclick=()=>showTraffic(null)
+}
+function trafficLayer(targets,k,rotation,bx,by,w,h){
  const labels=[]
  return (targets||[]).map(b=>{
    const bearing=((b.bearing??0)-rotation)*Math.PI/180
@@ -598,7 +667,7 @@ function trafficLayer(targets,k,rotation,bx,by){
    const type=b.both?'P2P + AIS':b.peer?'P2P':'AIS'
    const name=String(b.name||'').slice(0,16).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
    const label=type+(name?' · '+name:'')+(Number.isFinite(b.speed)?' · '+fmt(b.speed,1)+' kn':'')+' · '+Math.max(0,Math.round(b.age))+' s'
-   const show=!labels.some(([a,c])=>Math.abs(a-x)<218&&Math.abs(c-y)<30)&&Math.hypot(x-bx,y-by)>60
+   const show=!splitView.matches&&x>=125-w*.59&&x<=w*.41-125&&y>45-h*.5&&!labels.some(([a,c])=>Math.abs(a-x)<218&&Math.abs(c-y)<30)&&Math.hypot(x-bx,y-by)>60
    if(show)labels.push([x,y])
    const artwork=b.model==='NordWest'||/^fredli$/i.test(b.name)?'nordwest-exterior.svg':
      b.model==='Scand'||/^fomle$/i.test(b.name)?'fomle-exterior.svg':null
@@ -610,7 +679,7 @@ function trafficLayer(targets,k,rotation,bx,by){
      '<image href="'+artwork+'" x="-9" y="-21" width="18" height="42" transform="rotate('+angle+')" style="filter:drop-shadow(0 1px 2px #001320)"/>'+
      (direction==null?'<text x="19" y="-13" fill="currentColor" paint-order="stroke">?</text>':''):
      moving?'<path transform="rotate('+(b.course-rotation)+')" d="M0 -14L9 10L0 6L-9 10Z"/>':'<circle r="7"/>'
-   return '<g class="mapTarget" style="color:'+(b.peer||b.both?'var(--peer)':'var(--ais)')+'" transform="translate('+x+' '+y+')" fill="'+(b.peer||b.both?'var(--peer)':'var(--ais)')+'" stroke="var(--water)" stroke-width="2"><title>'+label+'</title>'+marker+
+   return '<g tabindex="0" role="button" class="mapTarget" style="color:'+(b.peer||b.both?'var(--peer)':'var(--ais)')+'" transform="translate('+x+' '+y+')" fill="'+(b.peer||b.both?'var(--peer)':'var(--ais)')+'" stroke="var(--water)" stroke-width="2"><title>'+label+'</title><circle r="23" fill="transparent" stroke="none"/>'+marker+
      (show?'<text y="'+(artwork?-32:-21)+'" font-size="12" font-weight="700" stroke-width="4" paint-order="stroke" text-anchor="middle">'+label+'</text>':'')+'</g>'
  }).join('')
 }
@@ -692,9 +761,9 @@ function drawCockpit(){
  const rotation=mapHeading&&Number.isFinite(course)?course:0
  const w=$('cockpit').clientWidth,h=$('cockpit').clientHeight
  const ready=m&&w>0&&h>0&&Number.isFinite(m.x)&&Number.isFinite(m.y)
- if(!clearPointers)clearPointers=chartPointers($('seaMap'),panChart)
+ if(!clearPointers)clearPointers=chartPointers($('seaMap'),panChart,showTraffic)
  if(chartGesture&&ready&&chartCenter?.key===m.key&&chartGesture.w===w&&chartGesture.h===h)return drawMapDials()
- if(!ready||(chartCenter&&chartCenter.key!==m.key)||chartGesture){
+ if((ready&&chartCenter&&chartCenter.key!==m.key)||chartGesture){
    clearPointers()
    chartGesture=chartCenter=null
  }
@@ -726,7 +795,7 @@ function drawCockpit(){
  $('recenterMap').hidden=!chartCenter
  $('recenterMap').textContent=tr('Follow boat','Følg båt')
  $('recenterMap').onclick=followBoat
- if(m?.paths){
+ if(m?.paths&&mapKey!==(m.version||m.key)){
    mapKey=m.version||m.key
    mapLand=m.paths.map(d=>'<path fill-rule="evenodd" d="'+d+'"/>').join('')
  }
@@ -736,17 +805,58 @@ function drawCockpit(){
  $('orientMap').onclick=()=>{mapHeading=!mapHeading;drawCockpit()}
  $('mapZoom').onclick=()=>{mapWidth=Math.max(350,chartFrame.width/1.5);drawCockpit()}
  $('mapOut').onclick=()=>{mapWidth=Math.min(chartFrame.maxWidth,chartFrame.width*1.5);drawCockpit()}
- $('seaMap').innerHTML=ready&&mapKey===(m.version||m.key)?`<svg width="100%" height="100%"><g id="mapScene" transform="translate(${w*.59} ${h*.5})">
- ${seaLayers(m,k,rotation,false)}
- <g fill="var(--land)" stroke="var(--coast)" stroke-width="${1/k}" transform="rotate(${-rotation}) scale(${k}) translate(${-m.x} ${-m.y})">${mapLand}</g>
- ${tripTrail(m,k,rotation)}
- ${mapSoundings(m,k,rotation,w,h,boatX,boatY)}
- ${seaLayers(m,k,rotation,true)}
- ${trafficLayer(data.traffic?.filter(b=>b.peer?marine.mapP2P:marine.mapAIS),k,rotation,boatX,boatY)}
- <g transform="translate(${boatX} ${boatY})"><circle r="26" fill="#39dcff22" stroke="#6cf2ff88"/>
- ${mapPrediction(r,rotation,k,boatX+w*.59,boatY+h*.5,w,h)}
- ${mapVessel(course,rotation)}
- </g></g><g id="mapScale"><path d="M${w-20-scale*k} 85v6h${scale*k}v-6" fill="none" stroke="var(--ink)"/><text x="${w-20-scale*k}" y="81" fill="var(--ink)" font-size="12">${scale} m</text></g></svg>` :tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
+ const targets=data?.traffic?.filter(b=>b.peer?marine.mapP2P:marine.mapAIS)||[]
+ const host=$('seaMap')
+ if(!ready||mapKey!==(m.version||m.key)){
+   host.textContent=tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
+ }else{
+   const baseKey=[mapKey,m.revision,k,w,h,no,document.documentElement.classList.contains('day')].join('|')
+   if(!$('mapScene')||host.dataset.base!==baseKey){
+     // Geometry stays in tile coordinates. Only the parent transform moves with GPS.
+     const origin={...m,x:0,y:0}
+     host.innerHTML=`<svg width="100%" height="100%"><g id="mapScene">
+       <g id="mapBase">${seaLayers(origin,k,0,false)}
+        <g fill="var(--land)" stroke="var(--coast)" stroke-width="${1/k}" transform="scale(${k})">${mapLand}</g>
+       </g>
+       <g id="mapTrack"></g><g id="mapDepthLabels"></g>
+       <g id="mapFeatures"></g><g id="mapMoving"></g>
+       </g><g id="mapScale"><path d="M${w-20-scale*k} 85v6h${scale*k}v-6" fill="none" stroke="var(--ink)"/><text x="${w-20-scale*k}" y="81" fill="var(--ink)" font-size="12">${scale} m</text></g></svg>`
+     host.dataset.base=baseKey
+   }
+   $('mapScene').setAttribute('transform',`translate(${w*.59} ${h*.5})`)
+   $('mapScale').removeAttribute('visibility')
+   $('mapBase').setAttribute('transform',`rotate(${-rotation}) translate(${-m.x*k} ${-m.y*k})`)
+   const features=$('mapFeatures')
+   if(features.dataset.angle!==String(rotation)){
+     features.innerHTML=seaLayers({...m,x:0,y:0},k,rotation,true)
+     features.dataset.angle=rotation
+   }
+   const [tx,ty]=chartFrame.pixels(-m.x,-m.y)
+   features.setAttribute('transform',`translate(${tx} ${ty})`)
+   const track=$('mapTrack')
+   const points=marine.mapTrail?data.trail:null
+   if(track.points!==points||track.count!==points?.length){
+     track.innerHTML=tripTrail({...m,x:0,y:0},k,0)
+     track.points=points
+     track.count=points?.length
+   }
+   track.setAttribute('transform',$('mapBase').getAttribute('transform'))
+   const labels=$('mapDepthLabels')
+   const labelKey=[density,m.x,m.y,rotation,boatX,boatY].join('|')
+   if(labels.dataset.key!==labelKey){
+     labels.innerHTML=mapSoundings(m,k,rotation,w,h,boatX,boatY)
+     labels.dataset.key=labelKey
+   }
+   $('mapMoving').innerHTML=trafficLayer(targets,k,rotation,boatX,boatY,w,h)+
+     `<g transform="translate(${boatX} ${boatY})"><circle r="26" fill="#39dcff22" stroke="#6cf2ff88"/>
+     ${mapPrediction(r,rotation,k,boatX+w*.59,boatY+h*.5,w,h)}
+     ${mapVessel(course,rotation)}</g>`
+ }
+ $('seaMap').querySelectorAll('.mapTarget').forEach((el,i)=>{
+   el.targetKey=targets[i].id
+   el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showTraffic(el.targetKey)}}
+ })
+ showTraffic(ready?selectedTraffic:null)
  $('mapInfo').textContent=(demo?'DEMO · ':'')+(ready&&m.soundings?tr('Chart depths (m)','Kartdybder (m)'):tr('Coastline','Kystlinje'))+tr(' · Not for navigation',' · Ikke til navigasjon')
  if(marine.mapVector&&ready&&Number.isFinite(r?.course)&&Number.isFinite(r.speed)&&r.speed>.5)
    $('mapInfo').textContent+=' · COG +10 min ≈ '+fmt(r.speed/6,2)+' nm'
@@ -768,13 +878,16 @@ function drawMapDials(){
  host.dataset.size=mapDialSize
  const faces=marineGauges(data.live,distanceMode?'L/nm':no?'L/t':'L/h',true)
  const sign=$('mapLimit'),limit=data.limit?.speed,known=Number.isFinite(limit)
- const speedDial=$(mapRpmMiddle?'mapTop':'mapMiddle').parentElement
+ const rpmMiddle=!splitView.matches&&mapRpmMiddle
+ const speedDial=$(rpmMiddle?'mapTop':'mapMiddle').parentElement
  if(sign.parentElement!==speedDial)speedDial.append(sign)
  sign.hidden=!marine.limits
  sign.className='mapSign'+(!known?' unknown':data.telemetry?.speed>limit?' over':'')
  sign.classList.toggle('caution',!!uncertain)
  sign.title=uncertain?tr('Uncertain limit','Usikker grense'):tr('Indicative limit','Veiledende grense')
  sign.textContent=known?limit:'—'
+ sign.setAttribute('aria-label',sign.title+' · '+sign.textContent)
+ sign.onclick=()=>{zoneInfo();$('zoneBox').showModal()}
  const swap=()=>{
    mapRpmMiddle=!mapRpmMiddle
    localStorage.tcMapMiddle=mapRpmMiddle?'rpm':'speed'
@@ -784,11 +897,13 @@ function drawMapDials(){
    overviewArc.mode=overviewArc.mode==='angle'?'load':'angle'
    drawMapDials()
  }
- for(const [id,rpm] of [['mapTop',!mapRpmMiddle],['mapMiddle',mapRpmMiddle]]){
+ for(const [id,rpm] of [['mapTop',!rpmMiddle],['mapMiddle',rpmMiddle]]){
    const button=$(id),arc=$(id+'Arc')
    button.innerHTML=rpm?faces.rpm:faces.speed
    button.title=tr('Switch to ','Bytt til ')+(rpm?'SOG':'RPM')
-   button.onclick=swap
+   if(splitView.matches)button.title=tr('Speed over ground','Fart over grunn')
+   button.onclick=splitView.matches?null:swap
+   button.disabled=splitView.matches
    arc.hidden=!marine.arc||slots.bottom!=='auto'
    arc.title=tr('Switch rudder / load','Veksle ror / belastning')
    arc.setAttribute('aria-label',arc.title)
@@ -821,4 +936,47 @@ function seaLayers(m,k,angle,aboveLand){
    return '<g transform="translate('+x+' '+y+') scale('+(1/k)+') rotate('+angle+')"><title>'+(rock?tr('Rock','Skjær'):tr('Shoal','Grunne')+' '+fmt(d,1)+' m')+'</title><circle r="7" fill="#061623"/>'+symbol+'</g>'
  }
  return '<g transform="'+geo+'" fill="none" stroke-linecap="round">'+docks+(l.shoals||[]).map(marker(false)).join('')+(l.rocks||[]).map(marker(true)).join('')+'</g>'
+}
+
+// Both views use the same aligned history and the same radial projection.
+function rangeRows(own,b){
+ const row=(label,rate)=>{
+   const steady=Math.abs(rate)<5
+   const tone=rate==null||steady?'':rate<0?'closing':'opening'
+   const change=rate==null?'—':(steady?'≈ ':rate<0?'↘ ':'↗ ')+(rate<-.5?'−':rate>=.5?'+':'')+fmt(Math.abs(rate),0)+' m/min'
+   return `<div class="rangeLine ${tone}"><span>${label}</span><b>${change}</b></div>`
+ }
+ const measured=Number.isFinite(b.rate)&&b.span>=10&&b.age<=30
+ return row(tr('Estimated now','Beregnet nå'),rangeRate(own,b))+
+   (measured?row(tr('Measured · last ','Målt siste ')+Math.round(b.span)+' s',b.rate):'')
+}
+
+function zoneInfo(){
+ const health=$('zoneHealth'),s=data?.limitStatus||{state:'idle'}
+ health.hidden=!marine.limits||!mapAllowed()||s.state==='idle'
+ if(health.hidden&&!$('zoneBox').open)return
+ const labels={
+   idle:tr('No recent check','Ingen fersk kontroll'),loading:tr('Fetching zones','Henter soner'),
+   gps:tr('No fresh GPS fix','Mangler fersk GPS-posisjon'),outside:tr('Outside coverage','Utenfor dekningsområdet'),
+   uncovered:tr('No verified zone','Ingen bekreftet sone'),rule:tr('Unresolved rule','Uavklart regel'),
+   coast:tr('Shore rule unresolved','Uavklart avstandsregel'),boundary:tr('Uncertain zone boundary','Usikker sonegrense'),
+   network:tr('Service unavailable','Tjenesten er utilgjengelig'),timeout:tr('Request timed out','Tidsavbrudd'),
+   invalid:tr('Incomplete or invalid response','Ufullstendig eller ugyldig svar'),storage:tr('Local storage failed','Lagring mislyktes'),
+   ok:tr('Zone found','Sone funnet')
+ }
+ const stamp=ms=>new Date(ms).toLocaleString(no?'nb-NO':'en-GB',{dateStyle:'short',timeStyle:'short'})
+ const day=n=>String(n%100).padStart(2,'0')+'.'+String(Math.floor(n/100)).padStart(2,'0')
+ const status=[(labels[s.state]||labels.idle)+(s.http>=400?' · HTTP '+s.http:''),
+   s.expired?tr('Cached zones expired','Lagrede soner utløpt'):'',
+   s.synced?tr('Downloaded ','Lastet ned ')+stamp(s.synced):'',
+   s.next?tr('Retry on map from ','Nytt forsøk i Kart fra ')+stamp(s.next):''].filter(Boolean)
+ health.textContent='Kystverket · '+status.join(' · ')
+ const limit=data?.limit
+ $('zoneTitle').textContent=(demo?'DEMO · ':'')+(Number.isFinite(limit?.speed)?limit.speed+' kn':tr('Unknown limit','Ukjent fartsgrense'))
+ $('zoneDetails').textContent=[...status,'Kystverket · '+tr('Leisure boats under 24 m','Fritidsbåter under 24 m'),
+   s.from&&s.to?day(s.from)+' – '+day(s.to):'',
+   s.buffer?tr('Zone buffer ','Avstandssone ')+s.buffer+' m':'',
+   Number.isFinite(s.shore)?tr('Mapped shore ≈ ','Kartlagt land ≈ ')+s.shore+' m':'',
+   limit?.source||'',
+   tr('Indicative only. Check signs and regulations. Unknown does not imply unrestricted speed.','Veiledende. Kontroller skilt og forskrifter. Ukjent betyr ikke fri fart.')].filter(Boolean).join('\n')
 }

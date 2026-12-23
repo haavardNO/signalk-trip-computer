@@ -103,7 +103,7 @@ function currentZone(active){
   }
   return best
 }
-function lookup(zones,{latitude,longitude},date=new Date(),{coast,course,range=horizon}={}){
+function lookup(zones,{latitude,longitude},date=new Date(),{coast,course,range=horizon,details={}}={}){
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude))return null
   const today=day(calendar.format(date)),summer=today>=501&&today<=831
   const unit=metre*Math.cos(latitude*Math.PI/180)
@@ -115,14 +115,15 @@ function lookup(zones,{latitude,longitude},date=new Date(),{coast,course,range=h
   let shore=Infinity
   if(covered){
     let polygons
-    try{polygons=landRings(coast.paths)}catch{return null}
+    try{polygons=landRings(coast.paths)}catch{details.reason='coast';return null}
     for(const rings of polygons){
       const hit=scan(rings,coast.x,coast.y,1,1,dx,dy,reach,false)
-      if(hit.inside||hit.nearest<1)return null
+      if(hit.inside||hit.nearest<1){details.reason='coast';return null}
       shore=Math.min(shore,hit.nearest)
       for(const d of hit.cuts)reach=Math.min(reach,d)
     }
   }
+  if(Number.isFinite(shore)&&shore<2000-Math.max(Math.abs(coast.x),Math.abs(coast.y)))details.shore=Math.round(shore)
   const active=new Set(),events=[]
   let nearSpeed=Infinity
   const extent=Math.max(margin,reach)
@@ -136,7 +137,11 @@ function lookup(zones,{latitude,longitude},date=new Date(),{coast,course,range=h
     for(const d of hit.cuts)events.push({d,z})
   }
   const best=currentZone(active)
-  if(!best||best.buffer&&!covered)return null
+  if(!best||best.buffer&&!covered){
+    details.reason=!active.size?'uncovered':best?'coast':'rule'
+    return null
+  }
+  Object.assign(details,{from:best.from,to:best.to,buffer:best.buffer})
   const result={speed:best.speed,source:best.source}
   // The land layer may omit visible rocks. It can flag a conflict, never
   // promote a mapped 5 kn area to 30 kn (e.g. inner harbour or river).
@@ -164,15 +169,28 @@ function lookup(zones,{latitude,longitude},date=new Date(),{coast,course,range=h
 function speedZones(dir){
   let tile,busy=false,controller,stopped=false
   const retry=new Map()
+  let status={state:'idle'},activeKey,lastDownload
+  function report(state,extra={}){
+    const at=tile&&tile.key===activeKey?tile.at:lastDownload?.key===activeKey?lastDownload?.at:null
+    status={state,synced:at,expired:at!=null&&Date.now()-at>=86400000,...extra}
+  }
   async function load(key,lat,lon){
     busy=true
+    let failure='network',http,retryAfter
+    report('loading')
     const file=path.join(dir,'limits-'+key+'.xml')
     try{
       const stored=await fs.stat(file).catch(()=>null)
-      if(stored&&Date.now()-stored.mtimeMs<86400000){
-        const zones=parse(await fs.readFile(file,'utf8'))
-        tile={key,zones,at:stored.mtimeMs}
-        return
+      if(stored&&stored.size<=32000000&&stored.mtimeMs<=Date.now()){
+        try{
+          const zones=parse(await fs.readFile(file,'utf8'))
+          lastDownload={key,at:stored.mtimeMs}
+          if(Date.now()-stored.mtimeMs<86400000){
+            tile={...lastDownload,zones}
+            retry.delete(key)
+            return
+          }
+        }catch{ /* Replace an unreadable cache entry with verified data. */ }
       }
       if(stopped)return
       controller=new AbortController()
@@ -180,7 +198,11 @@ function speedZones(dir){
       const bbox=[lat-.05,lon-.1,lat+.05,lon+.1,'EPSG:4326'].join(',')
       const response=await schedule(controller.signal,()=>fetch('https://services.kystverket.no/wfs.ashx?service=WFS&request=GetFeature&version=1.1.0&typeName=layer_754&srsName=EPSG:4326&bbox='+bbox,{signal:controller.signal}))
       backoff(response)
+      http=response.status
+      const header=response.headers?.get('retry-after')
+      if(header)retryAfter=isFinite(Number(header))?Number(header)*1000:Date.parse(header)-Date.now()
       if(!response.ok)throw Error('Speed zone request failed')
+      failure='invalid'
       const chunks=[]
       let size=0
       for await(const chunk of response.body){
@@ -190,29 +212,44 @@ function speedZones(dir){
       }
       const xml=Buffer.concat(chunks).toString()
       tile={key,zones:parse(xml),at:Date.now()}
+      retry.delete(key)
+      failure='storage'
       await store(dir,file,xml)
-    }catch{retry.set(key,Date.now()+60000)}
+    }catch{
+      const wait=Number.isFinite(retryAfter)?Math.max(60000,retryAfter):60000
+      const issue={state:controller?.signal.aborted?'timeout':failure,http,next:Date.now()+wait}
+      retry.set(key,issue)
+      if(key===activeKey)report(issue.state,issue)
+    }
     finally{clearTimeout(controller?.timer);busy=false}
   }
   return {
+    status(){return status},
     stop(){stopped=true;controller?.abort()},
     read(fix,t,own,coast){
       const fresh=sample=>Number.isFinite(sample?.at)&&Math.abs(t-sample.at)<=3
-      if(!fix?.value||!fresh(fix))return null
+      if(!fix?.value||!fresh(fix)){activeKey=null;report('gps');return null}
       const {latitude,longitude}=fix.value
-      if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<57||latitude>72||longitude<4||longitude>32)return null
+      if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<57||latitude>72||longitude<4||longitude>32){activeKey=null;report('outside');return null}
       const lat=Math.round(latitude*10)/10,lon=Math.round(longitude*5)/5
       const key=lat+'_'+lon
-      if(tile?.key===key&&Date.now()-tile.at<86400000){
+      activeKey=key
+      if(tile?.key===key&&tile.at<=Date.now()&&Date.now()-tile.at<86400000){
         const moving=fresh(own?.speed)&&own.speed.value>0.5&&fresh(own.course)
         const course=moving?own.course.value:null
         const range=Math.min((.05-Math.abs(latitude-lat))*metre,
           (.1-Math.abs(longitude-lon))*metre*Math.cos(latitude*Math.PI/180))
-        return lookup(tile.zones,fix.value,new Date(t*1000),{
+        const details={}
+        const result=lookup(tile.zones,fix.value,new Date(t*1000),{details,
           coast:Date.now()-coast?.at<ttl?coast:null,course,range
         })
+        report(retry.get(key)?.state==='storage'?'storage':result?.uncertain?'boundary':result?'ok':details.reason||'uncovered',details)
+        return result
       }
-      if(!busy&&!(Date.now()<retry.get(key)))void load(key,lat,lon)
+      const issue=retry.get(key)
+      if(issue?.next>Date.now())report(issue.state,issue)
+      else if(!busy)void load(key,lat,lon)
+      else report('loading')
       return null
     }
   }

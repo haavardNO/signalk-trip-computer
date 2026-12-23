@@ -8,12 +8,12 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=6082">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=7019">
-<script src="map-touch.js?v=7019" defer></script>
-<script src="marine.js?v=7019" defer></script>
-<script src="radar.js?v=7019" defer></script>
+<link rel="stylesheet" href="marine.css?v=7031">
+<script src="map-touch.js?v=7031" defer></script>
+<script src="marine.js?v=7031" defer></script>
+<script src="radar.js?v=7031" defer></script>
 <script src="track.js?v=6083" defer></script>
-<script src="app.js?v=7019" defer></script>
+<script src="app.js?v=7031" defer></script>
 </head>
 <body>
 <header id="toolbar">
@@ -30,8 +30,14 @@
   <div class="mapDial"><button type="button" id="mapTop"></button><button type="button" class="mapArc" id="mapTopArc"></button></div>
   <div class="mapDial"><button type="button" id="mapMiddle"></button><button type="button" class="mapArc" id="mapMiddleArc"></button></div>
   <div class="mapDial"><button type="button" id="mapFuel"></button></div>
-  <b id="mapLimit" class="mapSign" hidden></b>
+  <button type="button" aria-haspopup="dialog" id="mapLimit" class="mapSign" hidden></button>
 </div>
+<aside id="trafficPanel" hidden>
+<button id="trafficClose" aria-label="Lukk / Close">×</button>
+<strong id="trafficName"></strong><small id="trafficSource"></small>
+<div class="trafficReadings"><b id="trafficDistance"></b><b id="trafficSpeed"></b><b id="trafficCourse"></b></div>
+<div id="trafficTrend"></div><button id="trafficBuddy">Buddy Radar →</button>
+</aside>
 <div class="mapCredit">© <a href="https://kartverket.no/">Kartverket</a> · Sjøkart – Dybdedata · bearbeidet · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.kystverket.no/navigasjonstjenester/kystinfo/">Kystverket</a></div>
 </section>
 <section id="radarPage" hidden></section>
@@ -92,7 +98,7 @@
 </details>
 </section>
 <section id="distribution" hidden>
-<div class="chartbar"><h2 id="charttitle"></h2><nav><button id="timeline"></button><button id="histogram"></button><button id="buddy">Buddy</button></nav><button id="period"></button><button id="units"></button></div>
+<div class="chartbar"><h2 id="charttitle"></h2><nav><button id="timeline"></button><button id="histogram"></button></nav><button id="period"></button><button id="units"></button></div>
 <div id="charts"></div><p id="explanation"></p>
 </section>
 <section id="report" hidden>
@@ -112,6 +118,7 @@
 <dialog><form method="dialog"><h2></h2><p></p><button id="cancel" value="cancel"></button><button id="ok" value="ok"></button></form></dialog>
 <dialog id="statusBox"><section id="bar"><span id="state"></span><span id="mode"></span></section>
 <section id="warning" role="status" hidden></section><section id="logHealth"></section>
+<p id="zoneHealth" hidden></p><details id="diagnosticPanel"><summary id="diagnosticTitle"></summary><div id="diagnosticRows"></div><button id="diagnosticRefresh" type="button"></button></details>
 <form method="dialog"><button>OK</button></form></dialog>
 <dialog id="preferences" aria-labelledby="prefTitle">
 <form method="dialog" id="prefs">
@@ -138,6 +145,9 @@
 <div class="prefactions"><button value="cancel" id="dismiss"></button><button value="save" id="savePrefs"></button></div>
 </form>
 </dialog>
+<dialog id="zoneBox" aria-labelledby="zoneTitle">
+<h2 id="zoneTitle"></h2><p id="zoneDetails"></p>
+<form method="dialog"><button>OK</button></form></dialog>
 <dialog id="mapAbout" aria-labelledby="mapTitle">
 <h2 id="mapTitle"></h2><div id="mapTerms"></div>
 <form method="dialog"><button value="cancel" id="mapCancel"></button><button value="ok" id="mapAccept"></button></form>

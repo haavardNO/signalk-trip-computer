@@ -8,7 +8,7 @@ function drawCoast(host,rotation,scale){
  if(typeof api==='undefined'||typeof mapAllowed!=='function'||!mapAllowed())return
  const top=host.querySelector('.radarTop')
  const toggle=document.createElement('button')
- toggle.textContent=tr('Map','Kart')
+ toggle.textContent=tr('Coast','Kystlinje')
  toggle.setAttribute('aria-pressed',showCoast)
  toggle.onclick=()=>{
    showCoast=!showCoast
@@ -161,6 +161,12 @@ function drawRadar(){
  }
  paint()
  drawCoast(host,rotation,scale)
+ if(returnFromRadar&&mapAllowed()){
+   const back=document.createElement('button')
+   back.textContent=tr('‹ Map','‹ Kart')
+   back.onclick=()=>$('mapTab').click()
+   host.querySelector('.radarTop').prepend(back)
+ }
  const orientation=host.querySelector('.radarOrientation')
  orientation.onclick=()=>{
    headingUp=!headingUp
@@ -174,7 +180,6 @@ function drawRadar(){
    const button=document.createElement('button')
    button.setAttribute('aria-pressed',b===selected)
    button.style.setProperty('--boat',color(i))
-   const trend={closer:tr('↘ Closing','↘ Avstanden minker'),away:tr('↗ Opening','↗ Avstanden øker'),steady:tr('≈ Stable range','≈ Stabil avstand')}[b.trend]
    const age=b.age==null?tr('Waiting for P2P','Venter på P2P'):tr('Last fix ','Siste posisjon ')+b.age+' s'
    const interval=Number.isFinite(b.positionHz)?
      'P2P ≈ '+fmt(b.positionHz,2)+' Hz · '+fmt(1/b.positionHz,1)+' s':
@@ -189,12 +194,10 @@ function drawRadar(){
    button.innerHTML='<span></span><strong>'+(valid?(b.estimated?'≈ ':'')+fmt(b.distance,0)+' m':'—')+'</strong>'
    button.firstChild.textContent=name
    if(valid){
-     const rate=Number.isFinite(b.rate)&&b.trend!=='steady'?fmt(Math.abs(b.rate),0)+' m/min':''
      const sameSpeed=b.speedDiff!=null&&Math.abs(b.speedDiff)<=.200001
      const sameCourse=b.courseDiff!=null&&Math.abs(b.courseDiff)<=5.000001
-     const tone=b.trend==='away'?'opening':b.trend==='closer'?'closing':''
      const row=(label,speed,course)=>`<small>${label}</small><b>${speed}</b><b>${course}</b>`
-     button.insertAdjacentHTML('beforeend',`<div class="rangeLine ${tone}">${trend||tr('Measuring range change…','Måler avstandsendring …')} <b>${rate}</b></div>`)
+     button.insertAdjacentHTML('beforeend',rangeRows(radar,b))
      if(Number.isFinite(b.distanceInFiveMinutes)){
        const label=tr('In 5 min · steady course and speed','Om 5 min · samme kurs og fart')
        button.insertAdjacentHTML('beforeend','<div class="rangeLine"><span>'+label+'</span><b>≈ '+fmt(b.distanceInFiveMinutes,0)+' m</b></div>')

@@ -21,7 +21,19 @@ function moveChart(view,from,to){
  return chartView(view.x+ax-bx*width/view.width,view.y+ay-by*width/view.width,
    view.w,view.h,width,view.angle)
 }
-function chartPointers(host,changed){
+// Signed radial velocity in metres/minute. Negative means closing.
+function rangeRate(own,target){
+ if(!own||!Number.isFinite(target.bearing)||!(target.age<=30))return null
+ function radial(b){
+   if(b.speed===0)return 0
+   if(!Number.isFinite(b.speed)||!Number.isFinite(b.course))return null
+   return b.speed*Math.cos((b.course-target.bearing)*Math.PI/180)
+ }
+ const a=radial(own),b=radial(target)
+ return a==null||b==null?null:(b-a)*1852/60
+}
+function chartPointers(host,changed,tapped){
+ let tap=null
  const points=new Map()
  function sample(){
    const [a,b]=points.values()
@@ -34,18 +46,27 @@ function chartPointers(host,changed){
  host.onpointerdown=e=>{
    if(e.button!==0||points.size>=2||!host.querySelector('#mapScene'))return
    host.setPointerCapture(e.pointerId)
-   points.set(e.pointerId,local(e))
+   const point=local(e)
+   tap=!points.size&&tapped?{...point,id:e.target?.closest?.('.mapTarget')?.targetKey}:null
+   points.set(e.pointerId,point)
  }
  host.onpointermove=e=>{
    if(!points.has(e.pointerId))return
+   const p=local(e)
+   if(tap&&Math.hypot(p.x-tap.x,p.y-tap.y)<8)return
+   tap=null
    const before=sample()
    points.set(e.pointerId,local(e))
    changed(before,sample())
  }
  function end(e){
-   if(points.delete(e.pointerId)&&!points.size)changed(null,null)
+   if(!points.delete(e.pointerId))return
+   const press=tap
+   tap=null
+   if(press&&e.type==='pointerup'&&Math.hypot(local(e).x-press.x,local(e).y-press.y)<8)tapped(press.id)
+   else if(!points.size)changed(null,null)
  }
  host.onpointerup=host.onpointercancel=host.onlostpointercapture=end
- return ()=>points.clear()
+ return ()=>{tap=null;points.clear()}
 }
-if(typeof module!=='undefined')module.exports={chartView,moveChart,chartPointers}
+if(typeof module!=='undefined')module.exports={rangeRate,chartView,moveChart,chartPointers}

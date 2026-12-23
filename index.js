@@ -14,6 +14,8 @@ const properties={
   tankMode:choice('Diesel tanks','Auto','1','2'),
   ...require('./telemetry').tankOptions,
   ...require('./telemetry').zoneOptions,
+  victronLayout:{type:'boolean',title:'Victron / Shelly EM equipment labels',default:false},
+  ...require('./telemetry').powerOptions,
   fixedSolar:{type:'string',title:'Fixed solar · path prefix',default:'electrical.solar.fixed'},
   mobileSolar:{type:'string',title:'Mobile solar · path prefix',default:'electrical.solar.mobile'},
   dockDrive:choice('Dock · steering','Auto','Rudder','Twin IPS'),
@@ -77,11 +79,23 @@ module.exports=app=>{
       return schema
     }
   }
+  let metrics,cacheStats,cacheAt
+  const trailIds=new WeakMap()
+  function trackDelta(query){
+    const rows=computer.trail
+    if(!trailIds.has(rows))trailIds.set(rows,require('node:crypto').randomUUID())
+    const id=trailIds.get(rows)
+    const count=Number(query.after)
+    const offset=query.track===id&&Number.isSafeInteger(count)&&count>0&&count<=rows.length?count:0
+    return {track:id,offset,trail:rows.slice(offset)}
+  }
   function save(t) {
     const json=JSON.stringify(computer.save())
     if(json!==previous) {
       fs.writeFileSync(file+'.tmp',json,{mode:0o600})
       fs.renameSync(file+'.tmp',file)
+      metrics.writes++
+      metrics.written+=Buffer.byteLength(json)
       previous=json
     }
     lastSave=t
@@ -100,7 +114,9 @@ module.exports=app=>{
     else computer.input(t,data)
     const after=computer.report(t)
     const change=action || before.active!==after.active || before.state!==after.state
-    if(change || t-lastSave>=10) {
+    // Preserve immediate checkpoints on transitions and clean shutdown.
+    const interval=computer.trip&&t-computer.trip.startTime>=600?60:10
+    if(change || t-lastSave>=interval) {
       try { save(t) } catch(e) { app.setPluginError('Could not save trip: '+e.message) }
     }
     if(change || t-lastPublish>=10) publish(t)
@@ -155,6 +171,8 @@ module.exports=app=>{
     dock=new (require('./dock'))({...opt,dockBattery:opt.dockBattery||opt.battery||'fomleMonitor'})
     paths.set('navigation.courseOverGroundTrue',null)
     paths.set('navigation.headingTrue',null)
+    metrics={since:now(),writes:0,written:0,requests:0,bytes:0,totalMs:0,lastMs:0}
+    cacheStats=null
     const dir=app.getDataDirPath()
     speedZones=require('./speed-zones').speedZones(dir)
     charts=require('./chart').chart(dir)
@@ -274,8 +292,22 @@ module.exports=app=>{
         return {percent:sample?100*sample.v:null,estimated:!!sample?.estimated}
       }),profile:boatSettings()})
     })
+    router.get('/diagnostics',async(req,res)=>{
+      if(!computer)return res.sendStatus(503)
+      const stats=metrics
+      if(!cacheStats||now()-cacheAt>=60){
+        cacheAt=now()
+        cacheStats=require('./map-storage').cacheFiles(path.dirname(file))
+          .then(files=>files.reduce((sum,f)=>sum+f.size,0)).catch(()=>null)
+      }
+      const memory=process.memoryUsage()
+      const points=computer.trip?computer.trail.length:0
+      res.set('Cache-Control','no-store').json({...stats,points,rss:memory.rss,heap:memory.heapUsed,
+        cacheBytes:await cacheStats,uptime:Math.round(now()-stats.since)})
+    })
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)
+      const begin=performance.now()
       const opt=computer.c
       const t=now(), last=computer.dashboard(t,true)
       const coast=req.query?.coast!==undefined&&radar.own.pos?.value&&t-radar.own.pos.at<=3
@@ -288,7 +320,8 @@ module.exports=app=>{
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },
         limit:req.query?.limits?speedZones.read(radar.own.pos,t,radar.own,coast):null,
-        trail:coast&&req.query.trail==='1'&&computer.trip?computer.trail:undefined,
+        limitStatus:speedZones.status(),
+        ...(coast&&req.query.trail==='1'&&computer.trip?trackDelta(req.query):{}),
         traffic:coast&&['ais','p2p','both'].includes(req.query.traffic)
           ?require('./buddy').traffic(app,radar.own.pos.value,t,req.query.traffic,radar.targets):undefined,
         radar:radar.read(t),
@@ -297,6 +330,10 @@ module.exports=app=>{
         parallel:prefix==='navigation.tripComputerTest',
         live:formatted(computer.dashboard(t)),last:last?formatted(last):null
       })
+      metrics.requests++
+      metrics.lastMs=performance.now()-begin
+      metrics.totalMs+=metrics.lastMs
+      metrics.bytes+=Number(res.getHeader?.('content-length'))||0
     })
     router.get('/status',(req,res)=>computer?res.json(formatted(computer.report(now()))):res.sendStatus(503))
     router.post('/control/:action',(req,res)=>{

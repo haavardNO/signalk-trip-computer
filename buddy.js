@@ -267,7 +267,7 @@ function traffic(app,own,t,mode,targets=new Map()){
       const buddy=targets.get(key)||targets.get(vesselId(id))
       const name=buddy?.name||v.name?.value||v.name||buddy?.receivedName
       const heading=reading('headingTrue')
-      found.set(key,{...fix,age,peer,both:!!both,model:buddy?.model,
+      found.set(key,{id:key,buddyId:buddy?.id,...fix,age,peer,both:!!both,model:buddy?.model,
         heading:heading!=null&&heading<2*Math.PI?heading/rad:null,
         name:typeof name==='string'?name.replace(/[@ ]+$/,'').trim().slice(0,32):'',
         speed:speed==null?null:speed*3600/1852,course:course==null?null:course/rad})
