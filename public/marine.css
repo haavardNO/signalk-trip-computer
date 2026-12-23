@@ -369,3 +369,16 @@ main{touch-action:pan-y pinch-zoom}
 
 #energy strong.missing{color:var(--muted);font-size:1.1em}
 .contacts .buddyCard .rangeLine span{color:inherit}
+#topo[aria-pressed=true]{color:var(--blue);border-color:var(--blue)}
+.terrain{filter:grayscale(.72) brightness(.48) hue-rotate(70deg) saturate(1.5)}
+.day .terrain{filter:grayscale(.5) saturate(.8)}
+.seaTint{filter:brightness(0) invert(12%) sepia(20%) saturate(1800%) hue-rotate(160deg)}
+.day .seaTint{filter:grayscale(.6) brightness(1.02)}
+.hills{mix-blend-mode:overlay;opacity:.73}
+.day .hills{mix-blend-mode:multiply;opacity:.46}
+.roofs{filter:grayscale(.85) brightness(1.45);opacity:.84}
+.day .roofs{filter:grayscale(.72) brightness(.8)}
+.place{filter:invert(1) grayscale(1) brightness(1.6)}
+.day .place{filter:grayscale(.85)}
+#mapBase{isolation:isolate}
+@media(max-width:570px){#cockpit .mapTools{flex-wrap:wrap;justify-content:flex-end}#cockpit .mapTools button{padding:3px;min-width:30px}}

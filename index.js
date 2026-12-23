@@ -68,7 +68,7 @@ module.exports=app=>{
     const m=coast&&query.coast===coast.version?{...coast,paths:undefined}:coast
     return query.chart!==undefined?charts.read(m,query.chart):m
   }
-  let charts,speedZones,coastMap,radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
+  let land,charts,speedZones,wideCoast,coastMap,radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
     description:'Beta · Automatic trip detection using GPS and engine data',
@@ -175,7 +175,9 @@ module.exports=app=>{
     cacheStats=null
     const dir=app.getDataDirPath()
     speedZones=require('./speed-zones').speedZones(dir)
+    land=require('./land').land(dir)
     charts=require('./chart').chart(dir)
+    wideCoast=require('./coast').surroundings(dir)
     coastMap=require('./coast').coast(dir)
     fs.mkdirSync(dir,{recursive:true})
     const mode=opt.twin?'.'+opt.engine+'.'+opt.secondEngine:''
@@ -218,6 +220,8 @@ module.exports=app=>{
   plugin.stop=()=>{
     speedZones?.stop()
     charts?.stop()
+    land?.stop()
+    wideCoast?.stop()
     coastMap?.stop()
     sync?.stop()
     sync=null
@@ -305,6 +309,14 @@ module.exports=app=>{
       res.set('Cache-Control','no-store').json({...stats,points,rss:memory.rss,heap:memory.heapUsed,
         cacheBytes:await cacheStats,uptime:Math.round(now()-stats.since)})
     })
+    router.get('/land/:key/:layer',(req,res)=>{
+      const file=computer&&land.image(req.params.key,req.params.layer,req.query.v)
+      if(!file)return res.sendStatus(404)
+      res.set('Cache-Control','private, max-age=86400')
+      res.sendFile(path.resolve(file),{dotfiles:'allow'},err=>{
+        if(err&&!res.headersSent)res.sendStatus(404)
+      })
+    })
     router.get('/dashboard',(req,res)=>{
       if(!computer) return res.sendStatus(503)
       const begin=performance.now()
@@ -325,6 +337,9 @@ module.exports=app=>{
         traffic:coast&&['ais','p2p','both'].includes(req.query.traffic)
           ?require('./buddy').traffic(app,radar.own.pos.value,t,req.query.traffic,radar.targets):undefined,
         radar:radar.read(t),
+        land:coast&&req.query.chart!==undefined&&['1','water'].includes(req.query.land)?land.read(coast,req.query.land==='water'):undefined,
+        surroundings:coast&&req.query.chart!==undefined&&req.query.wide==='1'
+          ?wideCoast.read(coast,req.query.wideVersion):undefined,
         coast:coast?readMap(coast,req.query):null,
         telemetry:telemetry.read(t,computer,dock.read(t)),
         parallel:prefix==='navigation.tripComputerTest',

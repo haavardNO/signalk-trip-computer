@@ -14,6 +14,7 @@ function mapNotice(start=false){
  tr('Indicative speed zones for leisure boats under 24 m. Check signs and regulations. A dash means unknown, including unresolved coastal buffers.','Veiledende fartssoner for fritidsbåter under 24 m. Kontroller skilt og forskrifter. Strek betyr ukjent, også når avstandsregler er uavklart.')+'</p><p>'+
  tr('Amber means uncertain. Advance distances assume a straight course over ground for up to 500 m. The shore check in Arendal may miss small rocks.', 'Gult betyr usikker grense. Forvarsel viser omtrentlig avstand ved uendret kurs over grunn, inntil 500 m. Kystkontrollen i Arendal kan overse små skjær.')+'</p><p>'+
  '<a href="https://data.norge.no/nb/data-services/df6a0e9b-6363-39cd-a86a-81f574267c9f/sjokart-dybdedata-wfs">© Kartverket · Sjøkart – Dybdedata WFS</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · '+tr('clipped, projected and styled','beskåret, projisert og fargelagt')+'</p><p>'+
+ '<a href="https://www.kartverket.no/en/api-and-data/terms-of-use">© Kartverket · Topografisk norgeskart WMS</a> · '+tr('N50 and hillshade, recoloured. Land is optional and uses the same local cache.','N50 og fjellskygge med tilpassede farger. Land er valgfritt og bruker samme lokale lager.')+'</p><p>'+
  '<a href="https://kartkatalog.geonorge.no/metadata/c228a752-f1ca-4ab3-8cae-867a4a5cb434">© Kystverket · For fritidsfartøy – alle fartsgrenser på sjøen</a> · <a href="https://data.norge.no/nlod/no/2.0">NLOD</a> · '+tr('speed zones filtered by date and location','fartssoner filtrert etter dato og posisjon')+'</p>'
  $('mapCancel').hidden=!start
  $('mapCancel').textContent=tr('Cancel','Avbryt')
@@ -27,7 +28,7 @@ function mapNotice(start=false){
  }
  box.showModal()
 }
-const marine={mapTrail:false,mapAIS:false,mapP2P:false,mapVector:false,mapEnabled:false,limits:false,autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
+const marine={topo:false,mapTrail:false,mapAIS:false,mapP2P:false,mapVector:false,mapEnabled:false,limits:false,autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
 const splitView=matchMedia('(max-width: 560px)')
 let screenPreset=localStorage.tcPreset||'auto'
 const centerWidths={'60':'60 %','70':'70 %','75':'75 %','85':'85 %','100':'100 %'}
@@ -76,6 +77,7 @@ function marineForm(){
  '<details><summary>'+tr('Map and traffic','Kart og trafikk')+'</summary>'+
  check('mapEnabled',tr('Map tab and Buddy map on this device','Kart-fane og kartbakgrunn i Buddy på denne enheten'))+
  '<p>'+tr('Downloads areas near your GPS position to Signal K while the map is open. Up to 512 MiB.','Laster ned områder rundt GPS-posisjonen til Signal K mens kartet er åpent. Inntil 512 MiB.')+'</p>'+
+ check('topo',tr('Land · download and cache topographic layers','Land · last ned og lagre topografiske kartlag'))+
  field('mapDialSize',tr('Gauge size','Klokkestørrelse'),{small:tr('Small','Liten'),normal:'Normal',large:tr('Large','Stor'),max:tr('Maximum','Maksimal')},mapDialSize)+
  field('density',tr('Depth labels','Dybdetall'),{off:tr('Off','Av'),light:tr('Sparse','Få'),normal:tr('Normal','Normal'),dense:tr('Dense','Mange')},density)+
  check('mapAIS',tr('AIS vessels','AIS-båter'))+check('mapP2P',tr('P2P vessels','P2P-båter'))+
@@ -115,7 +117,7 @@ function marineForm(){
  preview()
  $('mapPolicy').onclick=()=>mapNotice()
  const updateMapFields=()=>{
-   for(const id of ['opt-density','opt-mapTrail','opt-mapAIS','opt-mapP2P','opt-mapVector','opt-limits','opt-mapDialSize'])$(id).disabled=!$('opt-mapEnabled').checked
+   for(const id of ['opt-topo','opt-density','opt-mapTrail','opt-mapAIS','opt-mapP2P','opt-mapVector','opt-limits','opt-mapDialSize'])$(id).disabled=!$('opt-mapEnabled').checked
  }
  $('opt-mapEnabled').onchange=updateMapFields
  updateMapFields()
@@ -724,6 +726,40 @@ function mapSoundings(m,k,angle,w,h,bx=0,by=0){
  }
  return '<g font-size="'+font+'" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="var(--water)" stroke-width="3">'+labels+'</g>'
 }
+function topographic(land,k,mode){
+ const img=(name,cls)=>{
+   const version=land.dates[name]
+   if(!version)return ''
+   const src=api+'land/'+encodeURIComponent(land.key)+'/'+name+'?v='+encodeURIComponent(version)
+   return `<image class="${cls}" x="-6000" y="-6000" width="12000" height="12000" href="${src}"/>`
+ }
+ if(mode==='coast')return '<rect id="coastGround" visibility="hidden" x="-6000" y="-6000" width="12000" height="12000" fill="var(--land)"/>'+img('water','seaTint')
+ const base=img('base','terrain')
+ const ground=base+(base&&land.dates.water?img('shade','hills')+img('water','seaTint'):'')+img('detail','roofs')
+ const group=body=>`<g transform="scale(${k})">${body}</g>`
+ if(mode==='outside')return base?group(ground+'<rect x="-2000" y="-2000" width="4000" height="4000" fill="var(--water)"/>'):''
+ const names=chartFrame.width>=2000?img('names','place'):''
+ if(mode==='all')return group(ground+names)
+ return group(`<defs><clipPath id="shoreClip">${mapLand.replaceAll('<path ','<path clip-rule="evenodd" ')}</clipPath></defs><g clip-path="url(#shoreClip)">${ground}</g>${names}`)
+}
+
+let wideCache
+function needWide(){
+ if(!chartFrame)return false
+ const {x,y,w,h,ox,oy,offset}=chartFrame
+ return [0,w].some(u=>[0,h].some(v=>{
+   const [a,b]=offset(u-ox,v-oy)
+   return Math.max(Math.abs(x+a),Math.abs(y+b))>1999
+ }))
+}
+function coastBackground(m,k,water){
+ const area=(x,y,r)=>`<rect x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" fill="var(--water)"/>`
+ const extra=!water&&wideCache?.key===m.key?wideCache.tiles:[]
+ return `<g transform="scale(${k})"><rect x="-6000" y="-6000" width="12000" height="12000" fill="url(#unknownWater)"/>`+
+ (water?topographic(water,k,'coast'):'')+
+ extra.map(t=>`<g transform="translate(${t.x} ${t.y}) scale(${t.scale} 1)">${area(0,0,2000)}<g fill="var(--land)" fill-rule="evenodd">${t.paths.map(d=>'<path d="'+d+'"/>').join('')}</g></g>`).join('')+
+ (water&&chartFrame.width>4100?'':area(0,0,2000))+'</g>'
+}
 let chartFrame,chartCenter,chartGesture,clearPointers
 function followBoat(){
  clearPointers?.()
@@ -748,6 +784,8 @@ function panChart(from,to){
 }
 function drawCockpit(){
  let m=data?.coast
+ const wide=data?.surroundings
+ if(wide?.tiles&&wide.key===m?.key)wideCache=wide
  if(m?.revision){
    if(m.layers){
      if(mapRevision.split(':')[0]!==m.key)mapDetails={}
@@ -772,12 +810,24 @@ function drawCockpit(){
  chartFrame=null
  if(ready){
    const centre=chartCenter||m
-   chartFrame=chartView(centre.x,centre.y,w,h,mapWidth,rotation)
+   chartFrame=chartView(centre.x,centre.y,w,h,mapWidth,rotation,5800)
    m={...m,x:chartFrame.x,y:chartFrame.y}
    ;[boatX,boatY]=chartFrame.pixels(boat.x-m.x,boat.y-m.y)
  }
  const k=chartFrame?.k||Math.max(w,h)/mapWidth
  const scale=[10,20,50,100,200,500,1000].find(n=>n*k>=60)||1000
+ const toggle=$('topo')
+ toggle.setAttribute('aria-pressed',String(marine.topo))
+ toggle.onclick=()=>{
+   marine.topo=!marine.topo
+   localStorage['marine.topo']=String(marine.topo)
+   drawCockpit()
+   if(!demo)load()
+ }
+ const water=!marine.topo&&ready&&needWide()&&data.land?.key===m.key&&data.land.dates.water?data.land:null
+ $('landCredit').hidden=!marine.topo&&!water
+ const land=marine.topo&&ready&&data.land?.key===m.key?data.land:null
+ const overview=!!(water||land?.dates.base)&&chartFrame.width>4100
  const trailButton=$('mapTrailToggle')
  trailButton.textContent=tr('Track','Spor')
  trailButton.setAttribute('aria-pressed',String(marine.mapTrail))
@@ -810,23 +860,29 @@ function drawCockpit(){
  if(!ready||mapKey!==(m.version||m.key)){
    host.textContent=tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
  }else{
-   const baseKey=[mapKey,m.revision,k,w,h,no,document.documentElement.classList.contains('day')].join('|')
+   const baseKey=[water?.dates.water,JSON.stringify(land?.dates),needWide(),overview,mapKey,wideCache?.version,m.revision,k,w,h,no,document.documentElement.classList.contains('day')].join('|')
    if(!$('mapScene')||host.dataset.base!==baseKey){
      // Geometry stays in tile coordinates. Only the parent transform moves with GPS.
      const origin={...m,x:0,y:0}
-     host.innerHTML=`<svg width="100%" height="100%"><g id="mapScene">
-       <g id="mapBase">${seaLayers(origin,k,0,false)}
-        <g fill="var(--land)" stroke="var(--coast)" stroke-width="${1/k}" transform="scale(${k})">${mapLand}</g>
+     host.innerHTML=`<svg width="100%" height="100%"><defs><pattern id="unknownWater" width="160" height="160" patternUnits="userSpaceOnUse"><rect width="160" height="160" fill="#404952"/><path d="M0 160L160 0" stroke="#788693" stroke-width="18"/></pattern></defs><g id="mapScene">
+       <g id="mapBase">${coastBackground(m,k,water)}${land&&!overview&&needWide()?topographic(land,k,'outside'):''}${overview?'':seaLayers(origin,k,0,false)}
+        <g fill="var(--land)" stroke="var(--coast)" stroke-width="${1/k}" transform="scale(${k})">${water&&overview?'':mapLand}</g>
+        ${land?topographic(land,k,overview?'all':'local'):''}
        </g>
        <g id="mapTrack"></g><g id="mapDepthLabels"></g>
        <g id="mapFeatures"></g><g id="mapMoving"></g>
        </g><g id="mapScale"><path d="M${w-20-scale*k} 85v6h${scale*k}v-6" fill="none" stroke="var(--ink)"/><text x="${w-20-scale*k}" y="81" fill="var(--ink)" font-size="12">${scale} m</text></g></svg>`
+     if(water){
+       const ground=$('coastGround')
+       ground.nextElementSibling.addEventListener('load',()=>ground.setAttribute('visibility','visible'),{once:true})
+     }
      host.dataset.base=baseKey
    }
    $('mapScene').setAttribute('transform',`translate(${w*.59} ${h*.5})`)
    $('mapScale').removeAttribute('visibility')
    $('mapBase').setAttribute('transform',`rotate(${-rotation}) translate(${-m.x*k} ${-m.y*k})`)
    const features=$('mapFeatures')
+   features.style.display=overview?'none':''
    if(features.dataset.angle!==String(rotation)){
      features.innerHTML=seaLayers({...m,x:0,y:0},k,rotation,true)
      features.dataset.angle=rotation
@@ -842,6 +898,7 @@ function drawCockpit(){
    }
    track.setAttribute('transform',$('mapBase').getAttribute('transform'))
    const labels=$('mapDepthLabels')
+   labels.style.display=overview?'none':''
    const labelKey=[density,m.x,m.y,rotation,boatX,boatY].join('|')
    if(labels.dataset.key!==labelKey){
      labels.innerHTML=mapSoundings(m,k,rotation,w,h,boatX,boatY)
@@ -860,6 +917,18 @@ function drawCockpit(){
  $('mapInfo').textContent=(demo?'DEMO · ':'')+(ready&&m.soundings?tr('Chart depths (m)','Kartdybder (m)'):tr('Coastline','Kystlinje'))+tr(' · Not for navigation',' · Ikke til navigasjon')
  if(marine.mapVector&&ready&&Number.isFinite(r?.course)&&Number.isFinite(r.speed)&&r.speed>.5)
    $('mapInfo').textContent+=' · COG +10 min ≈ '+fmt(r.speed/6,2)+' nm'
+ if(overview)$('mapInfo').textContent=(demo?'DEMO · ':'')+(water?tr('Coastline · No depths · Not for navigation','Kystlinje · Uten dybder · Ikke til navigasjon'):tr('Topographic overview · No depths · Not for navigation','Topografisk oversikt · Uten dybder · Ikke til navigasjon'))
+ if(ready&&marine.topo){
+   if(land?.failed)$('mapInfo').textContent+=tr(' · Land layer unavailable',' · Landlag utilgjengelig')
+   else if(!land?.complete)$('mapInfo').textContent+=tr(' · Loading land',' · Henter landkart')
+   if(land?.stale)$('mapInfo').textContent+=tr(' · Older land data',' · Eldre landdata')
+ }
+ if(water?.stale)$('mapInfo').textContent+=tr(' · Old coastline',' · Eldre kystlinje')
+ if(ready&&!overview&&needWide()){
+   $('mapInfo').textContent+=tr(' · Depths near boat only',' · Dybder kun nær båten')
+   if(!water&&!land?.dates.base&&(wideCache?.key!==m.key||wideCache.tiles.length<8))$('mapInfo').textContent+=tr(' · Hatched = no coverage',' · Skravur = mangler kart')
+   if(wideCache?.key===m.key&&wideCache.stale)$('mapInfo').textContent+=tr(' · Old coastline',' · Eldre kystlinje')
+ }
  if(m?.oldest)$('mapInfo').textContent+=' · '+tr('Oldest download ','Eldste nedlasting ')+new Date(m.oldest).toLocaleDateString(no?'nb-NO':'en-GB')
  if(marine.limits&&!Number.isFinite(data?.limit?.speed))$('mapInfo').textContent+=' · '+tr('Speed limit unknown','Ukjent fartsgrense')
  if(m?.stale)$('mapInfo').textContent+=' · '+tr('Outdated','Utdatert')

@@ -71,3 +71,13 @@ test('Target taps tolerate jitter but dragging, pinch and cancellation never sel
  el.onpointerdown(press(1,30));el.onpointercancel(press(1,30,'pointercancel'))
  assert.deepEqual(taps,['Fredli'])
 })
+
+test('Overview zoom keeps the wider grid through pinch and rotation',()=>{
+ for(const angle of [0,45,90,135]){
+   const start=chartView(0,0,1280,800,3000,angle,5800)
+   const view=moveChart(start,point(500,300,100),point(500,300,10))
+   assert.ok(view.width>8000)
+   for(const x of [0,1280])for(const y of [0,800])
+     assert.ok(location(view,point(x,y)).every(n=>Math.abs(n)<=5800))
+ }
+})

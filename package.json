@@ -1,6 +1,6 @@
 {
   "name": "signalk-trip-computer",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Automatic trip detection, GPS distance, engine and fuel statistics for Signal K (beta)",
   "keywords": [
     "signalk-node-server-plugin",
@@ -30,6 +30,7 @@
     "buddy.js",
     "coast.js",
     "chart.js",
+    "land.js",
     "map-storage.js",
     "speed-zones.js",
     "icon.png",

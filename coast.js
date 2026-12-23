@@ -66,7 +66,7 @@ function parse(xml,count,lat,lon){
   return paths
 }
 
-function coast(dir){
+function coast(dir,exact=false){
   const folder=path.join(dir,'buddy-coast-v1')
   let current,neighbor,busy=false,controller,stopped=false
   const retries=new Map()
@@ -107,8 +107,8 @@ function coast(dir){
     stop(){stopped=true;controller?.abort()},
     read(pos,known){
       if(!Number.isFinite(pos?.latitude)||!Number.isFinite(pos?.longitude)||pos.latitude<57||pos.latitude>72||pos.longitude<4||pos.longitude>32)return null
-      const lat=Math.round(pos.latitude*100)/100
-      const lon=Math.round(pos.longitude*50)/50
+      const lat=exact?pos.latitude:Math.round(pos.latitude*100)/100
+      const lon=exact?pos.longitude:Math.round(pos.longitude*50)/50
       const key=lat+'_'+lon
       if(current?.key!==key&&neighbor?.key===key){
         const old=current
@@ -116,7 +116,7 @@ function coast(dir){
         neighbor=old
       }
       if(current?.key!==key||Date.now()-current.at>=ttl)void load(key,lat,lon)
-      else{
+      else if(!exact){
         // Load the nearest neighboring cell before crossing its boundary.
         const north=(pos.latitude-lat)*100
         const east=(pos.longitude-lon)*50
@@ -137,4 +137,29 @@ function coast(dir){
     }
   }
 }
-module.exports={coast,parse,request}
+
+// Eight overlapping 4 km land cells. Reuse the disk cache and request scheduler.
+function surroundings(dir,create=coast){
+  const slots=new Map()
+  return {
+    stop(){for(const item of slots.values())item.stop();slots.clear()},
+    read(m,known){
+      const [lat,lon]=m.key.split('_').map(Number)
+      const tiles=[]
+      for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){
+        const id=i+','+j
+        if(!slots.has(id))slots.set(id,create(dir,true))
+        const latitude=+(lat-j*3900/metre).toFixed(6)
+        const longitude=+(lon+i*3900/(metre*cosine(lat))).toFixed(6)
+        const tile=slots.get(id).read({latitude,longitude})
+        if(!tile||tile.key!==latitude+'_'+longitude)continue
+        tiles.push({x:(longitude-lon)*metre*cosine(lat),y:(lat-latitude)*metre,
+          scale:cosine(lat)/cosine(latitude),paths:tile.paths,at:tile.at,id})
+      }
+      const version=m.key+':'+tiles.map(t=>t.id+'@'+t.at).join(';')
+      return {key:m.key,version,stale:tiles.some(t=>Date.now()-t.at>=ttl),
+        tiles:known===version?undefined:tiles}
+    }
+  }
+}
+module.exports={coast,parse,request,surroundings}

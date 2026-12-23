@@ -67,3 +67,34 @@ test('Old layers remain visible offline, then refresh and invalidate client vers
  assert.deepEqual(Object.keys(updated.layers),['areas'])
  online.stop()
 })
+
+test('Overview reopens eight neighbouring land tiles offline and skips unchanged geometry',async t=>{
+ const {surroundings}=require('./coast')
+ const dir=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'tc-wide-'))
+ const folder=dir+'/buddy-coast-v1'
+ await fs.mkdir(folder)
+ const cells=[]
+ const probe=surroundings(dir,()=>({read(p){cells.push(p)},stop(){}}))
+ assert.equal(probe.read(m).tiles.length,0)
+ probe.stop()
+ assert.equal(cells.length,8)
+ for(const {latitude:lat,longitude:lon} of cells){
+   const key=lat+'_'+lon
+   await fs.writeFile(folder+'/'+key+'.json',JSON.stringify({lat,lon,key,paths:['M0,0 1,1 0,1Z']}))
+ }
+ const original=global.fetch
+ let calls=0
+ global.fetch=async()=>{calls++;throw Error('offline')}
+ const service=surroundings(dir)
+ t.after(async()=>{service.stop();global.fetch=original;await fs.rm(dir,{recursive:true,force:true})})
+ let result
+ for(let i=0;i<60;i++){
+   result=service.read(m)
+   if(result.tiles.length===8)break
+   await wait(10)
+ }
+ assert.equal(result.tiles.length,8)
+ assert.equal(calls,0)
+ assert.equal(service.read(m,result.version).tiles,undefined)
+ for(const cell of result.tiles)assert.ok(Math.abs(Math.max(Math.abs(cell.x),Math.abs(cell.y))-3900)<1)
+})

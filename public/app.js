@@ -580,7 +580,7 @@ async function load() {
   if(docking||demo||busy||pending) return
   pending=true
   try {
-    const res=await fetch(api+'dashboard'+(mapPage?'?coast='+encodeURIComponent(mapKey)+"&chart="+encodeURIComponent(mapRevision)+(marine.mapTrail?'&trail=1'+(trailCache?'&track='+encodeURIComponent(trailCache.id)+'&after='+trailCache.points.length:''):'')+(marine.limits?'&limits=1':'')+(marine.mapAIS||marine.mapP2P?'&traffic='+(marine.mapAIS&&marine.mapP2P?'both':marine.mapAIS?'ais':'p2p'):''):radarPage&&mapAllowed()&&showCoast?'?coast='+encodeURIComponent(landKey):''),{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
+    const res=await fetch(api+'dashboard'+(mapPage?'?coast='+encodeURIComponent(mapKey)+"&chart="+encodeURIComponent(mapRevision)+(marine.topo?'&land=1':needWide()?'&land=water':'')+(needWide()&&!marine.topo&&data?.land?.failed&&!data.land.dates.water?"&wide=1&wideVersion="+encodeURIComponent(wideCache?.version||""):"")+(marine.mapTrail?'&trail=1'+(trailCache?'&track='+encodeURIComponent(trailCache.id)+'&after='+trailCache.points.length:''):'')+(marine.limits?'&limits=1':'')+(marine.mapAIS||marine.mapP2P?'&traffic='+(marine.mapAIS&&marine.mapP2P?'both':marine.mapAIS?'ais':'p2p'):''):radarPage&&mapAllowed()&&showCoast?'?coast='+encodeURIComponent(landKey):''),{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
     if(!res.ok) throw Error(res.status)
     const next=await res.json()
     if(busy) return
