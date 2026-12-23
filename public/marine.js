@@ -1,7 +1,30 @@
 'use strict'
 let electricPage=false,showChange=false
 const overviewArc={mode:'angle',band:null}
-const marine={autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
+let density=localStorage.tcSoundings||'light'
+function mapAllowed(){return marine.mapEnabled&&localStorage.tcMapNotice==='1'}
+function mapNotice(start=false){
+ const box=$('mapAbout')
+ $('mapTitle').textContent=tr('Map · for orientation only','Kart · kun til orientering')
+ $('mapTerms').innerHTML='<p><strong>'+tr('Not for navigation.','Ikke til navigasjon.')+'</strong> '+tr('Depths are chart data, not live readings. Coverage may be incomplete or outdated.','Dybdene er kartdata. De er ikke målinger fra ekkoloddet. Kartet kan være ufullstendig eller utdatert.')+'</p><p>'+
+ tr('Map and Buddy map requests reveal the approximate area and server IP to Kartverket. Optional speed zones also contact Kystverket. Local files can reveal areas visited.','Kart og kartbakgrunn i Buddy deler omtrentlig område og serverens offentlige IP-adresse med Kartverket. Valgfrie fartsgrenser kontakter også Kystverket. Lokale filer kan vise hvilke områder du har besøkt.')+'</p><p>'+
+ tr('Signal K stores up to 512 MiB, removing oldest files first. Refresh after 30 days when online. Speed zones expire after 24 hours.','Signal K lagrer inntil 512 MiB og fjerner de eldste filene først. Kart oppdateres etter 30 dager når området brukes med nett. Fartssoner utløper etter 24 timer.')+'</p><p>'+
+ tr('Indicative speed zones for leisure boats under 24 m. Check signs and regulations. A dash means unknown, including unresolved coastal buffers.','Veiledende fartssoner for fritidsbåter under 24 m. Kontroller skilt og forskrifter. Strek betyr ukjent, også når avstandsregler er uavklart.')+'</p><p>'+
+ '<a href="https://data.norge.no/nb/data-services/df6a0e9b-6363-39cd-a86a-81f574267c9f/sjokart-dybdedata-wfs">© Kartverket · Sjøkart – Dybdedata WFS</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · '+tr('clipped, projected and styled','beskåret, projisert og fargelagt')+'</p><p>'+
+ '<a href="https://kartkatalog.geonorge.no/metadata/c228a752-f1ca-4ab3-8cae-867a4a5cb434">© Kystverket · For fritidsfartøy – alle fartsgrenser på sjøen</a> · <a href="https://data.norge.no/nlod/no/2.0">NLOD</a> · '+tr('speed zones filtered by date and location','fartssoner filtrert etter dato og posisjon')+'</p>'
+ $('mapCancel').hidden=!start
+ $('mapCancel').textContent=tr('Cancel','Avbryt')
+ $('mapAccept').textContent=start?tr('Enable map','Aktiver kart'):tr('Close','Lukk')
+ box.returnValue=''
+ box.onclose=()=>{
+   if(!start)return
+   if(box.returnValue==='ok')localStorage.tcMapNotice='1'
+   else{marine.mapEnabled=false;localStorage['marine.mapEnabled']='false'}
+   render()
+ }
+ box.showModal()
+}
+const marine={mapEnabled:false,limits:false,autoRpm:true,single:false,arc:true,extra:true,sogGraph:true,fuelGraph:true,twoTanks:true,classic:false,autoSplit:true}
 const splitView=matchMedia('(max-width: 560px)')
 let screenPreset=localStorage.tcPreset||'auto'
 const centerWidths={'60':'60 %','70':'70 %','75':'75 %','85':'85 %','100':'100 %'}
@@ -44,11 +67,23 @@ function marineForm(){
  check('sogGraph',tr('Speed / RPM graph','Farts- / RPM-graf'))+check('fuelGraph',tr('Fuel graph','Forbruksgraf'))+
  check('autoRpm',tr('Automatic RPM scale','Automatisk RPM-skala'))+
  check('classic',tr('Use server speed scale','Bruk serverens fartsskala'))+'</details></details>'+
+ '<details><summary>'+tr('Map and offline storage','Kart og lokal lagring')+'</summary>'+
+ check('mapEnabled',tr('Map tab and Buddy map on this device','Kart-fane og kartbakgrunn i Buddy på denne enheten'))+
+ '<p>'+tr('Downloads areas near your GPS position to Signal K while the map is open. Up to 512 MiB.','Laster ned områder rundt GPS-posisjonen til Signal K mens kartet er åpent. Inntil 512 MiB.')+'</p>'+
+ field('density',tr('Depth labels','Dybdetall'),{off:tr('Off','Av'),light:tr('Sparse','Få'),normal:tr('Normal','Normal'),dense:tr('Dense','Mange')},density)+
+ check('limits',tr('Indicative speed limits · experimental','Veiledende fartsgrenser · eksperimentelt'))+
+ '<button id="mapPolicy" type="button">'+tr('Sources and privacy','Kilder og personvern')+'</button></details>'+
  '<details><summary>'+tr('Fuel','Drivstoff')+'</summary>'+
  (fuel?.count?'<p>'+tr('Diesel tanks','Dieseltanker')+' · '+fuel.count+' · '+(fuel.source==='Loggbok'?'Loggbok':'Signal K')+'</p>':
  field('tankCount',tr('Diesel tanks','Antall dieseltanker'),{'1':'1','2':'2'},String(fuelCount())))+
  '<p>'+tr('Set names, capacities and level paths in Signal K → Trip Computer → Fuel.','Angi navn, kapasitet og nivåstier i Signal K → Trip Computer → Fuel.')+'</p></details>'
  $('layoutSlot').append(layoutField)
+ $('mapPolicy').onclick=()=>mapNotice()
+ const updateMapFields=()=>{
+   for(const id of ['opt-density','opt-limits'])$(id).disabled=!$('opt-mapEnabled').checked
+ }
+ $('opt-mapEnabled').onchange=updateMapFields
+ updateMapFields()
  $('opt-preset').onchange=()=>{
    const preset=$('opt-preset').value
    $('opt-screen').value=({auto:'auto',tablet:'two',split:'one',phone:'one'})[preset]
@@ -57,6 +92,7 @@ function marineForm(){
 
 }
 function saveMarine(){
+ density=localStorage.tcSoundings=$('opt-density').value
  screenPreset=$('opt-preset').value
  localStorage.tcCenterWidth=$('opt-centerWidth').value
  localStorage.tcPreset=screenPreset
@@ -71,6 +107,7 @@ function saveMarine(){
    if($('opt-'+k))marine[k]=$('opt-'+k).checked
    localStorage['marine.'+k]=marine[k]
  }
+ if(!marine.mapEnabled)localStorage.removeItem('tcMapNotice')
  overviewArc.band=null
 }
 function metricSlot(d,key){
@@ -121,7 +158,8 @@ function historyLine(d,solar,col,color){
  }
  return {avg,period,svg:`<path d="M${150-width/2} ${yFor(avg)}h${width}" stroke="var(--muted)" stroke-width=".65" stroke-dasharray="2 2"/><path d="${path}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>${point}`}
 }
-function face(d,sog,value,max,unit,sub,graph){
+function face(d,sog,value,max,unit,sub,graph,mapInstrument){
+ const rpmMode=unit==='RPM'
 const gold='var(--gold)',muted='var(--muted)',color=sog?(rpmMode?'var(--violet)':'var(--blue)'):gold
 const pt=(a,r)=>[150+r*Math.sin(a*Math.PI/180),150-r*Math.cos(a*Math.PI/180)]
 const curve=(a,b,c,w,r=130)=>b<=a?'':'<path d="M'+pt(a,r)+' A'+r+' '+r+' 0 '+ +(b-a>180)+' 1 '+pt(b,r)+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" stroke-linecap="round"/>'
@@ -200,7 +238,8 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
    }
    svg+=txt(206,'Ø '+label+' · '+h.period,10,muted)
  }
- const slot=sog?slots.bottom:slots.diesel
+ const speedSlot=slots.bottom==='auto'?overviewArc.mode:slots.bottom
+ const slot=mapInstrument==='rpm'?(speedSlot==='load'?'angle':'load'):sog?slots.bottom:slots.diesel
  if(sub&&!['auto','angle','average'].includes(slot)){
    const [n,limit,c,label,u,precision]=metricSlot(d,slot)
    svg+=txt(232,label,10,muted)+txt(252,(slot==='load'&&d.loadEstimated&&n!=null?'≈ ':'')+fmt(n,precision)+u,15,c)+curve(140,220,'var(--line)',6)
@@ -213,7 +252,7 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
    svg+=txt(231,tr('TRIP AVG','TURSNITT'),10,muted)+txt(249,fmt(avg,digits)+' '+unit,13,gold)+curve(140,220,'var(--line)',6)
    if(avg!=null)svg+=curve(220-80*Math.min(1,avg/max),220,gold,6)
  }
- const single=sog&&singleGauge()
+ const single=!mapInstrument&&sog&&singleGauge()
  if(single){
    for(const [x,a,b,key] of [[15,-114,-61,slots.left],[285,61,114,slots.right]]){
      const [n,limit,c,label,u,precision]=metricSlot(d,key)
@@ -265,11 +304,13 @@ function easeScale(node,max,values){
    animation.onfinish=()=>path.setAttribute('d',finalPath)
  })
 }
-function marineGauges(r,unit){
+function marineGauges(r,unit,cockpit=false){
  const t=data.telemetry||{rows:[],speed:r.display.currentSpeedKnots,rate:r.display.currentLitresPerHour,per:r.display.currentLitresPerNM,soc:r.details?.currentSoc}
  const single=singleGauge()
- $('panel').classList.toggle('one',single)
- $('diesel').hidden=single
+ if(!cockpit){
+   $('panel').classList.toggle('one',single)
+   $('diesel').hidden=single
+ }
  const entries=Object.entries(r.engines)
  const total=entries.reduce((s,[,m])=>s+(m.maxLPH||65),0)||65
  const motors=entries.map(([id,m],i)=>{
@@ -289,6 +330,12 @@ function marineGauges(r,unit){
  const profile=data.profile||{}
  d.baltic=/\bbaltic\b/i.test(profile.boatModel||'')||/^fomle$/i.test(profile.boatName||'')
  const rpmLimit=rpmScale(motors,d.rpmMax,d.baltic?1800:2000)
+ if(cockpit){
+   const fuelMax=distanceMode?Math.max(5,Math.ceil((d.per||0)/5)*5):total
+   return face(d,true,motors[0]?.value,rpmLimit,'RPM',marine.arc,marine.sogGraph,'rpm')+
+     face(d,true,d.speed,max,'kn',marine.arc,marine.sogGraph,'speed')+
+     face(d,false,distanceMode?d.per:d.rate,fuelMax,unit,marine.extra,marine.fuelGraph,'fuel')
+ }
  if(rpmMode)max=rpmLimit
  const motion=$('motion'),diesel=$('diesel')
  motion.classList.add('custom')
@@ -492,9 +539,10 @@ function installNavigation(){
    const p=e.changedTouches[0],dx=p.clientX-s.x,dy=p.clientY-s.y
    if(s.top&&dy>50&&dy>1.6*Math.abs(dx))show(true)
    else if(Math.abs(dx)>55&&Math.abs(dx)>1.6*Math.abs(dy)){
-     const current=pages.findIndex(b=>b.getAttribute('aria-pressed')==='true')
+     const visible=pages.filter(b=>!b.hidden)
+     const current=visible.findIndex(b=>b.getAttribute('aria-pressed')==='true')
      if(current<0)return
-     pages[(current+(dx<0?1:-1)+pages.length)%pages.length].click()
+     visible[(current+(dx<0?1:-1)+visible.length)%visible.length].click()
    }else return
    if(e.cancelable)e.preventDefault()
    blockUntil=performance.now()+350
@@ -502,4 +550,92 @@ function installNavigation(){
  document.addEventListener('click',e=>{
    if(e.isTrusted&&e.detail&&performance.now()<blockUntil){e.preventDefault();e.stopImmediatePropagation()}
  },true)
+}
+
+let mapKey='',mapLand='',mapHeading=false,mapWidth=1400
+let mapRevision='',mapDetails={}
+function mapSoundings(m,k,angle,w,h){
+ if(!m.soundings||density==='off')return ''
+ const [gapX,gapY,font]=density==='dense'?[48,29,13]:density==='normal'?[70,42,12]:[100,62,11]
+ const rad=angle*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad)
+ const shown=[...(m.layers?.shoals||[]),...(m.layers?.rocks||[])].map(([x,y])=>[k*(c*(x-m.x)+s*(y-m.y)),k*(c*(y-m.y)-s*(x-m.x))])
+ let labels=''
+ for(const [east,south,depth] of m.soundings){
+   const dx=(east-m.x)*k,dy=(south-m.y)*k
+   const x=c*dx+s*dy,y=c*dy-s*dx
+   if(x<-.59*w||x>.41*w||Math.abs(y)>h/2||Math.hypot(x,y)<43)continue
+   if(shown.some(([a,b])=>Math.abs(a-x)<gapX&&Math.abs(b-y)<gapY))continue
+   shown.push([x,y])
+   labels+='<text x="'+x+'" y="'+y+'" fill="'+(depth<5?'#ffdb94':'#aed1de')+'">'+fmt(Math.floor(depth*10)/10,depth<10?1:0)+'</text>'
+ }
+ return '<g font-size="'+font+'" text-anchor="middle" dominant-baseline="middle" paint-order="stroke" stroke="#0c2739" stroke-width="3">'+labels+'</g>'
+}
+function drawCockpit(){
+ let m=data?.coast
+ if(m?.revision){
+   if(m.layers){
+     if(mapRevision.split(':')[0]!==m.key)mapDetails={}
+     mapRevision=m.revision
+     mapDetails={layers:{...mapDetails.layers,...m.layers},soundings:m.soundings??mapDetails.soundings}
+   }
+   if(m.revision===mapRevision)m={...m,...mapDetails}
+ }
+ const r=demo?demoRadar:data?.radar,t=data?.telemetry||{}
+ const course=r?.heading??r?.course
+ const rotation=mapHeading&&Number.isFinite(course)?course:0
+ const w=$('cockpit').clientWidth,h=$('cockpit').clientHeight
+ const k=Math.max(w,h)/mapWidth
+ const ready=m&&Math.max(Math.abs(m.x),Math.abs(m.y))+Math.hypot(w*.59,h*.55)/k<2000
+ if(m?.paths){
+   mapKey=m.version||m.key
+   mapLand=m.paths.map(d=>'<path fill-rule="evenodd" d="'+d+'"/>').join('')
+ }
+ $('aboutMap').onclick=()=>mapNotice()
+ $('backMap').textContent=tr('‹ Overview','‹ Oversikt')
+ $('orientMap').textContent=mapHeading&&Number.isFinite(course)?(r.heading!=null?'HDG ↑':'COG ↑'):'N ↑'
+ $('orientMap').onclick=()=>{mapHeading=!mapHeading;drawCockpit()}
+ $('mapZoom').onclick=()=>{mapWidth=Math.max(350,mapWidth/1.5);drawCockpit()}
+ $('mapOut').onclick=()=>{mapWidth=Math.min(2100,mapWidth*1.5);drawCockpit()}
+ $('seaMap').innerHTML=ready&&mapKey===(m.version||m.key)?`<svg width="100%" height="100%"><g transform="translate(${w*.59} ${h*.5})">
+ ${seaLayers(m,k,rotation,false)}
+ <g fill="#345952" stroke="#79ac96" stroke-width="${1/k}" transform="rotate(${-rotation}) scale(${k}) translate(${-m.x} ${-m.y})">${mapLand}</g>
+ ${mapSoundings(m,k,rotation,w,h)}
+ ${seaLayers(m,k,rotation,true)}
+ <circle r="26" fill="#39dcff22" stroke="#6cf2ff88"/>
+ ${Number.isFinite(course)?'<path transform="rotate('+(course-rotation)+')" d="M0 -20L13 15L0 9L-13 15Z" fill="#5ff5ff" stroke="#fff" stroke-width="2"/>':'<circle r="6" fill="white"/>'}
+ </g><path d="M${w-20-100*k} 85v6h${100*k}v-6" fill="none" stroke="white"/><text x="${w-20-100*k}" y="81" fill="white" font-size="12">100 m</text></svg>` :tr('Map unavailable · check GPS and coverage','Kart mangler · sjekk GPS og dekning')
+ $('mapInfo').textContent=(demo?'DEMO · ':'')+(ready&&m.soundings?tr('Chart depths (m)','Kartdybder (m)'):tr('Coastline','Kystlinje'))+tr(' · Not for navigation',' · Ikke til navigasjon')
+ if(m?.oldest)$('mapInfo').textContent+=' · '+tr('Oldest download ','Eldste nedlasting ')+new Date(m.oldest).toLocaleDateString(no?'nb-NO':'en-GB')
+ if(marine.limits&&!Number.isFinite(data?.limit?.speed))$('mapInfo').textContent+=' · '+tr('Speed limit unknown','Ukjent fartsgrense')
+ if(m?.stale)$('mapInfo').textContent+=' · '+tr('Outdated','Utdatert')
+ if(m?.revision&&!m.complete)$('mapInfo').textContent+=' · '+tr('Partial coverage','Delvis dekning')
+ const limit=data?.limit?.speed,known=Number.isFinite(limit)
+ const sign=marine.limits?`<b class="mapSign ${!known?'unknown':t.speed>limit?'over':''}" title="${tr('Indicative limit','Veiledende grense')}">${known?limit:'—'}</b>`:''
+ const host=$('dials')
+ host.innerHTML=data?.live?marineGauges(data.live,distanceMode?'L/nm':no?'L/t':'L/h',true)+sign:''
+ const [rpm,speed,fuel]=host.children
+ if(!rpm)return
+ fuel.onclick=()=>{distanceMode=!distanceMode;localStorage.tcDiesel=distanceMode?'distance':'hour';drawCockpit()}
+ if(marine.arc&&slots.bottom==='auto')speed.onclick=()=>{
+   overviewArc.mode=overviewArc.mode==='angle'?'load':'angle'
+   drawCockpit()
+ }
+}
+window.addEventListener('resize',()=>{if(mapPage)drawCockpit()})
+
+function seaLayers(m,k,angle,aboveLand){
+ const l=m.layers
+ if(!l)return ''
+ const geo='rotate('+(-angle)+') scale('+k+') translate('+(-m.x)+' '+(-m.y)+')'
+ if(!aboveLand){
+   const areas=(l.areas||[]).map(([color,d])=>'<path fill="'+color+'" d="'+d+'"/>').join('')
+   const curves=(l.lines||[]).map(([depth,d])=>'<path fill="none" stroke="'+(depth<=5?'#8acbd1':'#67a3c1')+'" stroke-opacity=".58" stroke-width="'+((depth<=5?1.25:.8)/k)+'" d="'+d+'"/>').join('')
+   return '<g transform="'+geo+'" fill-rule="evenodd">'+areas+curves+'</g>'
+ }
+ const docks='<path stroke="#13232e" stroke-width="'+(5/k)+'" d="'+(l.piers||[]).join('')+'"/><path stroke="#ffe4b3" stroke-width="'+(2.6/k)+'" d="'+(l.piers||[]).join('')+'"/>'
+ const marker=rock=>([x,y,d])=>{
+   const symbol=rock?'<path d="M-6 0H6M0 -6V6M-4 -4L4 4M-4 4L4 -4" stroke="white" stroke-width="2"/>':'<path d="M0 -5L5 0L0 5L-5 0Z" fill="#ffbd6d"/>'
+   return '<g transform="translate('+x+' '+y+') scale('+(1/k)+') rotate('+angle+')"><title>'+(rock?tr('Rock','Skjær'):tr('Shoal','Grunne')+' '+fmt(d,1)+' m')+'</title><circle r="7" fill="#061623"/>'+symbol+'</g>'
+ }
+ return '<g transform="'+geo+'" fill="none" stroke-linecap="round">'+docks+(l.shoals||[]).map(marker(false)).join('')+(l.rocks||[]).map(marker(true)).join('')+'</g>'
 }

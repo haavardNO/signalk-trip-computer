@@ -62,7 +62,11 @@ function sharedProfile(c) {
 module.exports=app=>{
   const windForecast=require('./weather')()
   const rainForecast=require('./weather')(fetch,'nowcast')
-  let radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
+  function readMap(pos,query){
+    const m=coastMap.read(pos,query.coast)
+    return query.chart!==undefined?charts.read(m,query.chart):m
+  }
+  let charts,speedZones,coastMap,radar,telemetry,dock,sync,computer,file,timer,prefix,unsubs=[],lastPublish,lastSave,previous
   const plugin={
     id:'signalk-trip-computer',name:'Signal K Trip Computer',
     description:'Beta · Automatic trip detection using GPS and engine data',
@@ -152,6 +156,9 @@ module.exports=app=>{
     paths.set('navigation.courseOverGroundTrue',null)
     paths.set('navigation.headingTrue',null)
     const dir=app.getDataDirPath()
+    speedZones=require('./speed-zones').speedZones(dir)
+    charts=require('./chart').chart(dir)
+    coastMap=require('./coast').coast(dir)
     fs.mkdirSync(dir,{recursive:true})
     const mode=opt.twin?'.'+opt.engine+'.'+opt.secondEngine:''
     file=path.join(dir,prefix+mode+'.json')
@@ -191,6 +198,9 @@ module.exports=app=>{
     } catch(e) { plugin.stop(); throw e }
   }
   plugin.stop=()=>{
+    speedZones?.stop()
+    charts?.stop()
+    coastMap?.stop()
     sync?.stop()
     sync=null
     clearInterval(timer)
@@ -275,7 +285,10 @@ module.exports=app=>{
           canShare:canShare&&!computer.sync,canSetHull:canShare&&!computer.sync,
           scale:opt.scale,lowKnots:opt.lowKnots,gaugeKnots:opt.gaugeKnots,hysteresis:opt.hysteresis
         },
+        limit:req.query?.limits?speedZones.read(radar.own.pos,t):null,
         radar:radar.read(t),
+        coast:req.query?.coast!==undefined&&radar.own.pos&&t-radar.own.pos.at<=3
+          ?readMap(radar.own.pos.value,req.query):null,
         telemetry:telemetry.read(t,computer,dock.read(t)),
         parallel:prefix==='navigation.tripComputerTest',
         live:formatted(computer.dashboard(t)),last:last?formatted(last):null

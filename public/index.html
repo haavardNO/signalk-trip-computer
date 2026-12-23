@@ -8,20 +8,26 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=6082">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=6102">
-<script src="marine.js?v=6101" defer></script>
-<script src="radar.js?v=6103" defer></script>
+<link rel="stylesheet" href="marine.css?v=6117">
+<script src="marine.js?v=6117" defer></script>
+<script src="radar.js?v=6117" defer></script>
 <script src="track.js?v=6083" defer></script>
-<script src="app.js?v=6101" defer></script>
+<script src="app.js?v=6117" defer></script>
 </head>
 <body>
 <header id="toolbar">
 <div class="brand"><img id="logo" src="icon.png" alt=""><span>Trip Computer</span></div>
-<nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button><button id="buddy">Buddy</button></nav>
+<nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button><button id="buddy">Buddy</button><button id="mapTab" hidden>Kart</button></nav>
 <div class="tools"><button id="settings" aria-haspopup="dialog"></button><button id="theme"></button><button id="full"></button><button id="health"></button></div>
 </header>
 <button id="menuHandle" aria-controls="toolbar" type="button"></button>
 <main>
+<section id="cockpit" hidden>
+<div id="seaMap"></div>
+<div class="mapTools"><button id="aboutMap" aria-label="Kartinfo">ⓘ</button><button id="backMap">‹ Oversikt</button><button id="orientMap"></button><button id="mapZoom">+</button><button id="mapOut">−</button></div>
+<div id="mapInfo"></div><div id="dials"></div>
+<div class="mapCredit">© <a href="https://kartverket.no/">Kartverket</a> · Sjøkart – Dybdedata · bearbeidet · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.kystverket.no/navigasjonstjenester/kystinfo/">Kystverket</a></div>
+</section>
 <section id="radarPage" hidden></section>
 <section id="energy" hidden></section>
 <section id="fdock" hidden><div class="fd-dock">
@@ -125,5 +131,9 @@
 <p id="prefHint"></p>
 <div class="prefactions"><button value="cancel" id="dismiss"></button><button value="save" id="savePrefs"></button></div>
 </form>
+</dialog>
+<dialog id="mapAbout" aria-labelledby="mapTitle">
+<h2 id="mapTitle"></h2><div id="mapTerms"></div>
+<form method="dialog"><button value="cancel" id="mapCancel"></button><button value="ok" id="mapAccept"></button></form>
 </dialog>
 </body></html>

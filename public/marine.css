@@ -91,6 +91,11 @@ main{touch-action:pan-y pinch-zoom}
  #menuHandle{min-height:24px}
  footer{margin-top:.5em;gap:.4em}
 }
+.coastNote{font-size:.75em;color:var(--muted);margin-top:.6em}
+.coastNote a{color:inherit}
+.scope .radarTop{flex-wrap:wrap;gap:.4em}
+.scope .radarTop h2{margin-right:auto}
+.scope .radarTop button[aria-pressed=true]{border-color:var(--blue)}
 #radarPage{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);gap:1em;padding:1em 0}
 .scope,.contacts button{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:1em}
 .scope{text-align:center;background:radial-gradient(ellipse,var(--panel),var(--inner))}
@@ -235,3 +240,29 @@ main{touch-action:pan-y pinch-zoom}
 #buddyTrend>div:first-child{margin-top:.8em}
 #buddyTrend b{color:var(--ink)}
 #buddyTrend svg{display:block;width:100%}
+
+.mapping{overflow:hidden}
+.mapping header,.mapping #menuHandle{display:none!important}
+#cockpit{position:fixed;inset:0;z-index:20;background:#0c2739;color:white;isolation:isolate}
+#seaMap{position:absolute;inset:0;display:grid;place-items:center;grid-template-columns:100%;grid-template-rows:100%}
+.mapTools,#mapInfo,.mapCredit{position:absolute;background:#071420ed;border-radius:14px;padding:5px;display:flex;gap:5px;align-items:center}
+.mapTools{left:12px;top:10px}
+#mapInfo,.mapCredit{font-size:12px;right:12px;padding:7px 12px}
+#mapInfo{top:14px}.mapCredit{bottom:3px}.mapCredit a{color:#91eaff}
+
+#dials{position:absolute;left:2vw;--ink:#f4f8fc;--muted:#9fb3c4;--line:#283d4a;--blue:#48e4ea;--gold:#ffac69;--violet:#bda1ff;--green:#5adeac;--red:#ff907f;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:1.6dvh;width:min(29dvh,28vw,300px);container-type:inline-size}
+#dials>svg{width:87%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 45% 35%,#193344e8,#05101bf2 78%);border:1px solid #8bc9df55;box-shadow:0 7px 24px #00102066;backdrop-filter:blur(8px)}
+#dials>svg:nth-child(2){width:100%}
+.mapSign{position:absolute;right:0;top:50%;transform:translate(94%,-50%);width:24cqw;aspect-ratio:1;border:2cqw solid #ed3745;border-radius:50%;display:grid;place-items:center;color:#101924;background:white;font-size:12cqw;box-shadow:0 2px 6px #0008}
+.mapSign.over{box-shadow:0 0 0 1.4cqw #ff454577,0 0 6cqw #f22}
+.mapSign.unknown{border-color:#798b99;color:#607381}
+.mapTools{left:auto;right:12px}
+#mapInfo{top:auto;bottom:35px}
+@media(max-width:740px){.mapCredit,#mapInfo{font-size:10px;max-width:65vw;flex-wrap:wrap;right:2px}#mapInfo{bottom:54px}.mapTools{right:4px}}
+@media(max-width:600px){header nav{grid-template-columns:repeat(4,1fr)}}
+#mapAbout{max-width:min(94vw,580px);max-height:88dvh;overflow:auto;line-height:1.45}
+#mapAbout a{color:var(--blue)}
+#mapAbout form{display:flex;justify-content:flex-end;gap:.6em}
+#mapInfo{max-width:65vw;flex-wrap:wrap}
+#mapInfo,#cockpit .mapCredit{color:#f4f8fc}
+@media(max-width:600px){header nav:has(#mapTab[hidden]){grid-template-columns:repeat(3,1fr)}}

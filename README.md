@@ -2,7 +2,7 @@
 
 # Signal K Trip Computer
 
-**0.6.7** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
+**0.7.0 Beta** — A local, single- or twin-engine trip computer for Signal K Server. It detects departures and arrivals, measures distance from GPS and calculates engine and fuel statistics. It runs without Node-RED, Auto-state, Triplogger or an internet connection.
 
 On touch displays the toolbar starts collapsed. Swipe down from the top of a page to open it, or tap the centre handle. Swipe left and right between pages. Overview uses live readings even after stopping a trip. Missing readings are shown as dashes.
 
@@ -49,7 +49,7 @@ Speed and fuel history (10 minutes) and solar history (60 minutes) are kept in m
 
 ## First run
 
-1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.6.7.tgz` in the server configuration directory as the server user.
+1. Install **signalk-trip-computer** from the Signal K App Store and restart the server. For a local build, run `npm pack` in this repository and `npm install /absolute/path/to/signalk-trip-computer-0.7.0.tgz` in the server configuration directory as the server user.
 2. Enable the plugin in **Server → Plugin Config**. Set the engine ID to the key under `propulsion` (default `port`). Keep **Parallel test mode** enabled.
 3. Open **Data Browser → navigation → tripComputerTest**. Check the values against your instruments during a trial trip. Open **Webapps → Signal K Trip Computer** or visit `/signalk-trip-computer/` on your server. Existing dashboards such as KIP can still read Signal K paths.
 4. Between trips, disable any other writer to `navigation.tripComputer`, then turn off parallel mode. Test and production use separate state files.
@@ -198,3 +198,14 @@ The speed dial uses 0–5 kn at low speed, expanding in 10 kn steps above 5 kn. 
 ### Diesel tanks (0.6.7)
 
 In Signal K plugin configuration under Fuel, select Auto, 1 or 2. Auto follows the active Loggbok profile's optional fuelTanks list, falling back to Settings → Fuel on each display. Selecting 1 or 2 forces manual metadata. Tank 1 is single or port, tank 2 is starboard. Set local level paths (0–1), optional names and capacities in litres (0 means unknown). Defaults are tanks.fuel.bb.currentLevel and tanks.fuel.stb.currentLevel. Remaining litres are estimates from level × capacity. Missing or stale readings show a dash.
+
+### Kart / Map (experimental)
+
+Opening Map with a fresh GPS fix requests approximate areas around the boat from Kartverket. Signal K stores processed land in `buddy-coast-v1` and six separate layers in `chart-v1` under the plugin data directory. The map requests nearby cells as you approach a boundary while this tab is open. Downloaded layers survive restarts and work without internet. The tablet still needs the local Signal K connection and live GPS. Unvisited areas may be missing offshore. Enable the Map tab and Buddy background per browser in Settings → Map and offline storage. Both are off by default. Disabling stops new requests from this display, without deleting stored data. Other clients may still request maps. Remote services see the requested area and public IP. Local cache filenames may reveal areas visited. The pending request may finish after leaving Map.
+
+The server refreshes visited cells after 30 days and retains stale layers offline, with the oldest download date and a warning. After writes it trims map files (including speed zones) to 512 MiB, oldest first. The plugin starts at most one new map request per second and backs off on HTTP 429/503. This is an application limit, not an official quota. Speed limits use a separate 24-hour cache.
+
+Derived from [Kartverket, Sjøkart – Dybdedata](https://wfs.geonorge.no/skwms1/wfs.dybdedata?service=WFS&request=GetCapabilities), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Coordinates are projected locally, clipped and styled. Chart depths are not live soundings. This experimental display is not for navigation.
+
+
+Optional speed data © Kystverket, [For fritidsfartøy – alle fartsgrenser på sjøen (layer_754)](https://kartkatalog.geonorge.no/api/getdata/c228a752-f1ca-4ab3-8cae-867a4a5cb434), [NLOD 2.0](https://data.norge.no/nlod/no/2.0). Filtered by date and location. This experimental feature is off by default. A dash means unknown. Unresolved positive shore buffers suppress numeric limits, even where the polygon may already include the buffer. Check the applicable regulations and local signs.

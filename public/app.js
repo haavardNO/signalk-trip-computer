@@ -204,6 +204,10 @@ $('prefs').onsubmit=async e=>{
   prefs.dockDrive=selected.dockDrive
   if(!demo) delete prefs.hull
   saveMarine()
+  if(marine.mapEnabled&&!mapAllowed()){
+    if($('preferences').open)$('preferences').close('save')
+    mapNotice(true)
+  }
   layout=selected.layout
   localStorage.tcLayout=layout
   delete prefs.layout
@@ -428,7 +432,15 @@ function sample() {
   }
   return {telemetry:marineDemo(live.display),profile,live,last:{...live,active:false,state:'finished',samples:live.samples.map(([t,...rest])=>[t-86400,...rest]),startTime:live.startTime-86400000,endTime:Date.now()-86400000}}
 }
+let mapPage=false
 function render() {
+  $('mapTab').hidden=!mapAllowed()
+  if(!mapAllowed())mapPage=false
+  $('mapTab').textContent=tr('Map','Kart')
+  $('mapTab').setAttribute('aria-pressed',mapPage)
+  $('cockpit').hidden=!mapPage
+  document.body.classList.toggle('mapping',mapPage)
+  if(mapPage)drawCockpit()
   const day=document.documentElement.classList.contains('day')
   showLogo(data?.profile?.sync?data.profile.logo:prefs.boat||data?.profile?.logo)
   $('menuHandle').ariaLabel=tr('Toggle menu','Vis eller skjul meny')
@@ -451,8 +463,8 @@ function render() {
   $('graphs').setAttribute('aria-pressed',graphs)
   $('dock').setAttribute('aria-pressed',docking)
   $('fdock').hidden=!docking
-  document.querySelector('footer').hidden=radarPage||docking||electricPage
-  $('live').setAttribute('aria-pressed',!radarPage&&!electricPage&&!docking&&!summary&&!graphs&&!details)
+  document.querySelector('footer').hidden=mapPage||radarPage||docking||electricPage
+  $('live').setAttribute('aria-pressed',!mapPage&&!radarPage&&!electricPage&&!docking&&!summary&&!graphs&&!details)
   $('summary').setAttribute('aria-pressed',electricPage)
   $('lang').textContent=no?'EN':'NO'
   document.documentElement.lang=no?'nb':'en'
@@ -477,7 +489,7 @@ function render() {
   $('health').className=offline||warn||issue||docking&&dockError||sync?.pending?'alert':r?.active?'active':''
   $('distribution').hidden=!graphs||!r
   $('report').hidden=!details||!r
-  $('panel').hidden=radarPage||electricPage||docking||graphs||details||!r
+  $('panel').hidden=mapPage||radarPage||electricPage||docking||graphs||details||!r
   if(docking) {
     $('warning').hidden=true
     $('state').textContent=dockError?tr('Disconnected','Frakoblet'):demo?tr('Simulated','Simulert'):'Dock'
@@ -546,7 +558,7 @@ async function load() {
   if(docking||demo||busy||pending) return
   pending=true
   try {
-    const res=await fetch(api+'dashboard',{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
+    const res=await fetch(api+'dashboard'+(mapPage?'?coast='+encodeURIComponent(mapKey)+"&chart="+encodeURIComponent(mapRevision)+(marine.limits?'&limits=1':''):radarPage&&mapAllowed()&&showCoast?'?coast='+encodeURIComponent(landKey):''),{cache:'no-store',signal:AbortSignal.timeout?.(4000)})
     if(!res.ok) throw Error(res.status)
     const next=await res.json()
     if(busy) return
@@ -602,7 +614,7 @@ dialog.onclose=()=>{if(dialog.returnValue==='ok')send(command);else command=''}
 const dockDisplay={mode:'angle',band:null}
 let dockProfile=null,dockData=null,dockError=false,dockTimer,dockRequest,scenario=1
 function leaveDock(){
-  radarPage=electricPage=false
+  mapPage=radarPage=electricPage=false
   if(!docking)return
   docking=false
   clearTimeout(dockTimer)
@@ -631,7 +643,7 @@ async function pollDock(){
   dockTimer=setTimeout(pollDock,500)
 }
 $('dock').onclick=()=>{
-  radarPage=electricPage=false
+  mapPage=radarPage=electricPage=false
   if(docking)return
   docking=true
   summary=graphs=details=dockError=false
@@ -640,6 +652,9 @@ $('dock').onclick=()=>{
 }
 document.documentElement.classList.toggle('day',localStorage.tcDay==='true')
 installNavigation()
+$('mapTab').onclick=()=>{if(!mapAllowed())return;leaveDock();details=graphs=summary=false;mapPage=true;render();if(!demo)load()}
+$('backMap').onclick=()=>$('live').click()
+if(mapAllowed()&&location.hash==='#map')mapPage=true
 if(location.hash==='#buddy')radarPage=true
 if(demo) data=sample()
 render()

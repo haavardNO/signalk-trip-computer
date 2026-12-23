@@ -3,6 +3,39 @@ let radarPage=false,chosenBuddy=''
 let headingUp=localStorage.tcRadarOrientation!=='north'
 let lastMarkers=new Map()
 let radarScale=100
+let showCoast=localStorage.tcCoast==='on',landKey='',landPaths=''
+function drawCoast(host,rotation,scale){
+ if(typeof api==='undefined'||typeof mapAllowed!=='function'||!mapAllowed())return
+ const top=host.querySelector('.radarTop')
+ const toggle=document.createElement('button')
+ toggle.textContent=tr('Map','Kart')
+ toggle.setAttribute('aria-pressed',showCoast)
+ toggle.onclick=()=>{
+   showCoast=!showCoast
+   localStorage.tcCoast=showCoast?'on':'off'
+   drawRadar()
+   if(showCoast&&!demo)load()
+ }
+ top.insertBefore(toggle,top.lastElementChild)
+ if(!showCoast)return
+ const scope=host.querySelector('.scope')
+ const m=data?.coast
+ if(m?.paths){
+   landKey=m.version||m.key
+   landPaths=m.paths.map(d=>'<path fill-rule="evenodd" d="'+d+'"/>').join('')
+ }
+ const note=document.createElement('div')
+ note.className='coastNote'
+ scope.append(note)
+ if(!m||(m.version||m.key)!==landKey||scale+Math.max(Math.abs(m.x),Math.abs(m.y))>2000){
+   note.textContent=demo?tr('Map requires live GPS','Kart krever aktiv GPS'):
+     tr('Map unavailable at this range or position','Kart mangler for dette utsnittet')
+   return
+ }
+ scope.querySelector('svg').insertAdjacentHTML('afterbegin',`<defs><clipPath id="coastDisc"><circle cx="170" cy="170" r="126"/></clipPath></defs>
+ <g clip-path="url(#coastDisc)"><g fill="#608b83" fill-opacity=".52" transform="translate(170 170) rotate(${-rotation}) scale(${126/scale}) translate(${-m.x} ${-m.y})">${landPaths}</g></g>`)
+ note.innerHTML=tr('Processed land areas','Bearbeidet landareal')+' © <a href="https://kartverket.no/">Kartverket</a> · Sjøkart – Dybdedata · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>'
+}
 function rangeScale(distance,previous){
   // Expand immediately, but require 15 m of clearance before zooming back in.
   if(distance>previous)return Math.ceil(distance/100)*100
@@ -127,6 +160,7 @@ function drawRadar(){
    if(moving)radarFrame=requestAnimationFrame(paint)
  }
  paint()
+ drawCoast(host,rotation,scale)
  const orientation=host.querySelector('.radarOrientation')
  orientation.onclick=()=>{
    headingUp=!headingUp
