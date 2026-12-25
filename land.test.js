@@ -20,6 +20,7 @@ async function until(read){
  throw Error('Timed out waiting for land cache')
 }
 async function fixture(key,name){
+ if(name==='names')return Buffer.from('[]')
  const n=layers[name][1]
  const b=Buffer.alloc(64)
  b.write('89504e470d0a1a0a',0,'hex')

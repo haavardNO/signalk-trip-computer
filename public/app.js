@@ -240,6 +240,8 @@ function speedScale(profile={},value,average) {
 }
 // Keep the button nodes stable across the two-second dashboard refresh.
 let rpmMode=localStorage.tcMotion==='rpm'
+initChartMenu()
+let buddyDial=localStorage.tcDiesel==='buddy'
 let distanceMode=localStorage.tcDiesel==='distance'
 let layout=localStorage.tcLayout||'auto'
 $('motion').onclick=()=>{
@@ -248,8 +250,10 @@ $('motion').onclick=()=>{
   render()
 }
 $('diesel').onclick=()=>{
-  distanceMode=!distanceMode
-  localStorage.tcDiesel=distanceMode?'distance':'hour'
+  const next=distanceMode&&!buddyDial&&((demo?demoRadar:data?.radar)?.boats?.length>0)
+  distanceMode=!distanceMode&&!buddyDial
+  buddyDial=!!next
+  localStorage.tcDiesel=buddyDial?'buddy':distanceMode?'distance':'hour'
   render()
 }
 let docking=false,graphs=false,details=false,asTime=false
@@ -474,6 +478,10 @@ function render() {
   document.querySelector('footer').hidden=mapPage||radarPage||docking||electricPage
   $('live').setAttribute('aria-pressed',!mapPage&&!radarPage&&!electricPage&&!docking&&!summary&&!graphs&&!details)
   $('summary').setAttribute('aria-pressed',electricPage)
+  const currentPage=$('pageMenu').querySelector('[aria-pressed=true]')?.textContent||'Trip Computer'
+  $('pageName').textContent=currentPage
+  $('brandMenu').ariaLabel=tr('Pages','Visninger')+' · '+currentPage
+  $('pageMenu').ariaLabel=tr('Pages','Visninger')
   $('lang').textContent=no?'EN':'NO'
   document.documentElement.lang=no?'nb':'en'
   $('theme').innerHTML=icon(day?'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z':'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0')

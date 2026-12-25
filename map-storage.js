@@ -5,7 +5,7 @@ const {setTimeout:delay}=require('node:timers/promises')
 const ttl=30*86400000
 const quota=512*1024*1024
 const groups=[
- ['land-v1',/^\d+(?:\.\d+)?_\d+(?:\.\d+)?-(base|water|detail|names|shade)\.png$/],
+ ['land-v1',/^\d+(?:\.\d+)?_\d+(?:\.\d+)?-((base|water|detail|names|shade)\.png|names\.json)$/],
  ['chart-v1',/^\d+(?:\.\d+)?_\d+(?:\.\d+)?-(areas|lines|piers|rocks|shoals|soundings)\.json$/],
  ['buddy-coast-v1',/^\d+(?:\.\d+)?_\d+(?:\.\d+)?\.json$/],
  ['',/^limits-\d+(?:\.\d+)?_\d+(?:\.\d+)?\.xml$/]

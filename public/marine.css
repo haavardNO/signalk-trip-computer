@@ -382,3 +382,24 @@ main{touch-action:pan-y pinch-zoom}
 .day .place{filter:grayscale(.85)}
 #mapBase{isolation:isolate}
 @media(max-width:570px){#cockpit .mapTools{flex-wrap:wrap;justify-content:flex-end}#cockpit .mapTools button{padding:3px;min-width:30px}}
+.ssrLabels{fill:var(--ink);stroke:var(--inner);paint-order:stroke;stroke-width:3;stroke-linejoin:round;pointer-events:none}
+#cockpit .mapTools.folded button:not(#chartMenu){display:none}
+#cockpit #chartMenu{order:1;min-width:42px;font-size:21px}
+
+
+#toolbar{position:relative;z-index:20;flex-wrap:nowrap}
+#brandMenu{background:none;border-color:transparent;padding:0 6px;gap:10px;min-width:0}
+#brandMenu:focus-visible,#brandMenu[aria-expanded=true]{border-color:var(--blue)}
+#brandMenu svg{flex:none;color:var(--blue)}
+#brandMenu[aria-expanded=true] svg{transform:rotate(180deg)}
+#brandMenu #pageName{display:block;font-size:.78em;border-left:1px solid var(--line);padding-left:16px;letter-spacing:-.02em}
+#pageMenu{position:absolute;top:calc(100% + 5px);left:2.5%;display:flex;flex-direction:column;align-items:stretch;gap:3px;width:min(266px,95vw);max-height:calc(100dvh - 82px);overflow:auto;background:var(--panel);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(24px);border:1px solid var(--line);box-shadow:0 14px 45px #00142344;padding:8px;border-radius:20px}
+#pageMenu button{flex:none;display:flex;align-items:center;gap:14px;padding:0 14px;height:48px;font-size:16px;font-weight:550;color:var(--ink);border-radius:12px}
+#pageMenu button::before{content:"";width:22px;height:22px;background:var(--muted);-webkit-mask:var(--symbol) center/contain no-repeat;mask:var(--symbol) center/contain no-repeat}
+#pageMenu button[aria-pressed=true]{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+#pageMenu button[aria-pressed=true]::before{background:currentColor}
+#pageMenu button[aria-pressed=true]::after{content:"";margin-left:auto;width:6px;height:6px;background:currentColor;border-radius:50%}
+#pageMenu button:is(:hover,:focus-visible){border-color:var(--blue)}
+@media(prefers-reduced-motion:no-preference){#pageMenu:not([hidden]){animation:openPages .16s ease-out}@keyframes openPages{from{opacity:0;transform:translateY(-6px)}}}
+@media(max-width:550px){#brandMenu #pageName{display:none}#brandMenu #logo.maker{width:clamp(54px,calc(100vw - 250px),128px)}#toolbar .tools{gap:3px}#brandMenu{gap:4px;padding:0}}
+#brandMenu:has(img[hidden]) #pageName{display:block;border:0;padding:0;font-size:14px}

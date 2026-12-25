@@ -336,6 +336,7 @@ module.exports=app=>{
         ...(coast&&req.query.trail==='1'&&computer.trip?trackDelta(req.query):{}),
         traffic:coast&&['ais','p2p','both'].includes(req.query.traffic)
           ?require('./buddy').traffic(app,radar.own.pos.value,t,req.query.traffic,radar.targets):undefined,
+        ...require('./navigation').navigation(app,radar.own.pos,t,!!coast),
         radar:radar.read(t),
         land:coast&&req.query.chart!==undefined&&['1','water'].includes(req.query.land)?land.read(coast,req.query.land==='water'):undefined,
         surroundings:coast&&req.query.chart!==undefined&&req.query.wide==='1'

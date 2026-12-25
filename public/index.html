@@ -8,24 +8,24 @@
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css?v=6082">
 <script src="dock-view.js?v=2" defer></script>
-<link rel="stylesheet" href="marine.css?v=7041">
-<script src="map-touch.js?v=7041" defer></script>
-<script src="marine.js?v=7041" defer></script>
-<script src="radar.js?v=7041" defer></script>
+<link rel="stylesheet" href="marine.css?v=7051">
+<script src="map-touch.js?v=7051" defer></script>
+<script src="marine.js?v=7051" defer></script>
+<script src="radar.js?v=7051" defer></script>
 <script src="track.js?v=6083" defer></script>
-<script src="app.js?v=7041" defer></script>
+<script src="app.js?v=7051" defer></script>
 </head>
 <body>
 <header id="toolbar">
-<div class="brand"><img id="logo" src="icon.png" alt=""><span>Trip Computer</span></div>
-<nav><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button><button id="buddy">Buddy</button><button id="mapTab" hidden>Kart</button></nav>
+<button id="brandMenu" class="brand" aria-expanded="false" aria-controls="pageMenu"><img id="logo" src="icon.png" alt=""><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="pageName"></span></button>
+<nav id="pageMenu" hidden><button id="live"></button><button id="dock">Dock</button><button id="details"></button><button id="graphs"></button><button id="summary"></button><button id="buddy">Buddy</button><button id="mapTab" hidden>Kart</button></nav>
 <div class="tools"><button id="settings" aria-haspopup="dialog"></button><button id="theme"></button><button id="full"></button><button id="health"></button></div>
 </header>
 <button id="menuHandle" aria-controls="toolbar" type="button"></button>
 <main>
 <section id="cockpit" hidden>
 <div id="seaMap"></div>
-<div class="mapTools"><button id="aboutMap" aria-label="Kartinfo">ⓘ</button><button id="backMap">‹ Oversikt</button><button id="topo" type="button">Land</button><button id="mapTrailToggle"></button><button id="mapTheme"></button><button id="orientMap"></button><button id="mapZoom">+</button><button id="mapOut">−</button></div>
+<div class="mapTools"><button id="chartMenu" aria-label="Kartmeny">☰</button><button id="aboutMap" aria-label="Kartinfo">ⓘ</button><button id="backMap">‹ Oversikt</button><button id="topo" type="button">Land</button><button id="mapTrailToggle"></button><button id="mapTheme"></button><button id="orientMap"></button><button id="mapZoom">+</button><button id="mapOut">−</button></div>
 <button id="recenterMap" hidden></button><div id="mapStatus"><strong id="mapAdvisory" hidden></strong><div id="mapInfo"></div></div><div id="dials">
   <div class="mapDial"><button type="button" id="mapTop"></button><button type="button" class="mapArc" id="mapTopArc"></button></div>
   <div class="mapDial"><button type="button" id="mapMiddle"></button><button type="button" class="mapArc" id="mapMiddleArc"></button></div>
@@ -38,7 +38,7 @@
 <div class="trafficReadings"><b id="trafficDistance"></b><b id="trafficSpeed"></b><b id="trafficCourse"></b></div>
 <div id="trafficTrend"></div><button id="trafficBuddy">Buddy Radar →</button>
 </aside>
-<div class="mapCredit">© <a href="https://kartverket.no/">Kartverket</a><span id="landCredit" hidden> · N50 / WMS topo</span> · Sjøkart – Dybdedata · bearbeidet · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.kystverket.no/navigasjonstjenester/kystinfo/">Kystverket</a></div>
+<div class="mapCredit">© <a href="https://kartverket.no/">Kartverket</a><span id="landCredit" hidden> · N50 / SSR</span> · Sjøkart – Dybdedata · bearbeidet · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.kystverket.no/navigasjonstjenester/kystinfo/">Kystverket</a></div>
 </section>
 <section id="radarPage" hidden></section>
 <section id="energy" hidden></section>
@@ -98,7 +98,7 @@
 </details>
 </section>
 <section id="distribution" hidden>
-<div class="chartbar"><h2 id="charttitle"></h2><nav><button id="timeline"></button><button id="histogram"></button></nav><button id="period"></button><button id="units"></button></div>
+<div class="chartbar"><h2 id="charttitle"></h2><nav id="pageMenu" hidden><button id="timeline"></button><button id="histogram"></button></nav><button id="period"></button><button id="units"></button></div>
 <div id="charts"></div><p id="explanation"></p>
 </section>
 <section id="report" hidden>

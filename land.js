@@ -5,17 +5,22 @@ const {ttl,store,schedule,backoff}=require('./map-storage')
 const layers={
   base:['N50Arealdekkeflate,N50Vannflate',3000],
   detail:['N50Veger,N50Bygningsflate,N50Bygningspunkt',3000],
-  names:['N50Stedsnavn',2600],
+  names:['SSR',0],
   water:['N50Vannflate',3000],
   shade:['fjellskygge',2048]
 }
 const maxBytes=16*1024*1024
 function valid(b,n){
+  if(n===0){
+    try{return b.length<=maxBytes&&JSON.parse(b).every(row=>Array.isArray(row)&&typeof row[0]==='string'&&row.length===4&&row.slice(1).every(Number.isFinite))}
+    catch{return false}
+  }
   return b.length>=57&&b.length<=maxBytes&&b.toString('hex',0,8)==='89504e470d0a1a0a'&&
     b.toString('ascii',12,16)==='IHDR'&&b.readUInt32BE(16)===n&&b.readUInt32BE(20)===n&&
     b.subarray(-12).toString('hex')==='0000000049454e44ae426082'
 }
 async function download(key,name,signal){
+  if(name==='names')return require('./navigation').places(key,signal)
   const [lat,lon]=key.split('_').map(Number)
   const y=6000/111195,x=y/Math.cos(lat*Math.PI/180)
   const [layer,size]=layers[name]
@@ -36,7 +41,7 @@ function land(dir,get=download){
   const folder=path.join(dir,'land-v1')
   const cells=new Map()
   let active,stopped=false
-  const file=(key,name)=>path.join(folder,key+'-'+name+'.png')
+  const file=(key,name)=>path.join(folder,key+'-'+name+(name==='names'?'.json':'.png'))
   function cell(key){
     if(cells.has(key))return cells.get(key)
     const c={key,dates:{},retry:{},ready:false}

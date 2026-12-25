@@ -14,7 +14,7 @@ function mapNotice(start=false){
  tr('Indicative speed zones for leisure boats under 24 m. Check signs and regulations. A dash means unknown, including unresolved coastal buffers.','Veiledende fartssoner for fritidsbåter under 24 m. Kontroller skilt og forskrifter. Strek betyr ukjent, også når avstandsregler er uavklart.')+'</p><p>'+
  tr('Amber means uncertain. Advance distances assume a straight course over ground for up to 500 m. The shore check in Arendal may miss small rocks.', 'Gult betyr usikker grense. Forvarsel viser omtrentlig avstand ved uendret kurs over grunn, inntil 500 m. Kystkontrollen i Arendal kan overse små skjær.')+'</p><p>'+
  '<a href="https://data.norge.no/nb/data-services/df6a0e9b-6363-39cd-a86a-81f574267c9f/sjokart-dybdedata-wfs">© Kartverket · Sjøkart – Dybdedata WFS</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · '+tr('clipped, projected and styled','beskåret, projisert og fargelagt')+'</p><p>'+
- '<a href="https://www.kartverket.no/en/api-and-data/terms-of-use">© Kartverket · Topografisk norgeskart WMS</a> · '+tr('N50 and hillshade, recoloured. Land is optional and uses the same local cache.','N50 og fjellskygge med tilpassede farger. Land er valgfritt og bruker samme lokale lager.')+'</p><p>'+
+ '<a href="https://www.kartverket.no/en/api-and-data/terms-of-use">© Kartverket · Topografisk norgeskart WMS</a> · <a href="https://ws.geonorge.no/stedsnavn/v1/">SSR</a> · '+tr('N50 and hillshade, recoloured. Land is optional and uses the same local cache.','N50 og fjellskygge med tilpassede farger. Land er valgfritt og bruker samme lokale lager.')+'</p><p>'+
  '<a href="https://kartkatalog.geonorge.no/metadata/c228a752-f1ca-4ab3-8cae-867a4a5cb434">© Kystverket · For fritidsfartøy – alle fartsgrenser på sjøen</a> · <a href="https://data.norge.no/nlod/no/2.0">NLOD</a> · '+tr('speed zones filtered by date and location','fartssoner filtrert etter dato og posisjon')+'</p>'
  $('mapCancel').hidden=!start
  $('mapCancel').textContent=tr('Cancel','Avbryt')
@@ -263,7 +263,9 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  }
  svg+='</g>'
  if(!pair&&Number.isFinite(value))svg+='<g class="scaleNeedle">'+line(angle(value),106,135,'var(--ink)',4)+'</g>'
- if(pair){
+ const showBuddy=!sog&&!mapInstrument&&buddyDial
+ if(showBuddy)svg+=miniBuddy()
+ else if(pair){
    svg+=txt(graph?82:98,'RPM',12,muted)
    d.motors.forEach((m,i)=>{
      const y=(graph?114:143)+i*(graph?32:40)
@@ -272,7 +274,7 @@ const txt=(y,t,size,c='var(--ink)',x=150)=>'<text x="'+x+'" y="'+y+'" text-ancho
  }else{
    svg+=txt(graph?83:103,title,12,muted)+txt(graph?131:164,fmt(value,digits),rpm?(graph?38:45):(graph?45:54))+txt(graph?152:194,unit,15,color)
  }
- if(graph){
+ if(graph&&!showBuddy){
    const h=historyLine(d,false,rpm?4:sog?1:distanceMode?3:2,tracks[0].color)
    let label=fmt(h.avg,digits)+' '+unit
    svg+=h.svg
@@ -407,7 +409,7 @@ function marineGauges(r,unit,cockpit=false){
  motion.classList.add('custom')
  diesel.classList.add('custom')
  motion.title=tr('Switch to ','Bytt til ')+(rpmMode?'SOG':'RPM')
- diesel.title=tr('Switch to ','Bytt til ')+(distanceMode?tr('L/h','L/t'):'L/nm')
+ diesel.title=distanceMode&&(demo||data?.radar?.boats?.length)?'Buddy Radar':buddyDial?tr('L/h','L/t'):tr('Switch to ','Bytt til ')+(distanceMode?tr('L/h','L/t'):'L/nm')
  motion.innerHTML=face(d,true,rpmMode?motors[0]?.value:d.speed,max,rpmMode?'RPM':'kn',marine.arc,marine.sogGraph)
  easeScale(motion,max,rpmMode?motors.map(m=>m.value):[d.speed])
  if(!single)diesel.innerHTML=face(d,false,distanceMode?d.per:d.rate,distanceMode?Math.max(5,Math.ceil((d.per||0)/5)*5):total,unit,marine.extra,marine.fuelGraph)
@@ -580,22 +582,48 @@ function drawTemperatures(profile,d){
 function installNavigation(){
  const toolbar=$('toolbar'),handle=$('menuHandle')
  const pages=Array.from(toolbar.querySelectorAll('nav button'))
- const touch=matchMedia('(any-pointer: coarse)').matches
+ const brand=$('brandMenu'),menu=$('pageMenu')
+ const paths=[
+   'M3 17a10 10 0 1 1 18 0M12 13l5-6M7 19h10',
+   'M12 8v14M3 13c0 11 18 11 18 0M2 15l1-3 3 2M18 14l3-2 1 3M8 10h8M12 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6',
+   'M5 3h14v18H5ZM9 8h6M9 12h6M9 16h3',
+   'M3 3v17h18M6 15l5-6 4 3 6-8',
+   'M14 2L5 14h6l-1 8 9-12h-6Z',
+   'M12 12l7-7M12 2a10 10 0 1 0 10 10M12 7a5 5 0 1 0 5 5',
+   'M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15M15 6v15'
+ ]
+ pages.forEach((page,i)=>page.style.setProperty('--symbol',`url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'><path d='${paths[i]}'/></svg>")`))
+ function reveal(open){
+   menu.hidden=!open
+   brand.setAttribute('aria-expanded',String(open))
+ }
+ brand.onclick=()=>reveal(menu.hidden)
+ document.addEventListener('pointerdown',e=>{
+   if(!menu.hidden&&!brand.contains(e.target)&&!menu.contains(e.target))reveal(false)
+ })
+ toolbar.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!menu.hidden){reveal(false);brand.focus()}
+ })
+ document.addEventListener('focusin',e=>{
+   if(!menu.hidden&&!brand.contains(e.target)&&!menu.contains(e.target))reveal(false)
+ })
  let start=null,blockUntil=0
  function show(open){
+   if(!open)reveal(false)
    toolbar.hidden=!open
    handle.setAttribute('aria-expanded',String(open))
    handle.innerHTML='<svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true"><path d="'+(open?'M4 8L14 2L24 8':'M4 2L14 8L24 2')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>'
  }
- show(localStorage.tcToolbar==null?!touch:localStorage.tcToolbar==='true')
+ show(localStorage.tcToolbar!=='false')
  handle.onclick=()=>{show(toolbar.hidden);localStorage.tcToolbar=String(!toolbar.hidden)}
  for(const page of pages)page.addEventListener('click',()=>{
-   if(touch&&localStorage.tcToolbar!=='true')show(false)
+   if(menu.contains(document.activeElement)&&!mapPage)brand.focus({preventScroll:true})
+   reveal(false)
    window.scrollTo(0,0)
  })
  document.addEventListener('touchstart',e=>{
    start=null
-   if(e.touches.length!==1||document.querySelector('dialog[open]')||e.target.closest('#seaMap,#dials,dialog,input,select,textarea,.trace,[contenteditable]'))return
+   if(e.touches.length!==1||document.querySelector('dialog[open]')||e.target.closest('#pageMenu,#seaMap,#dials,dialog,input,select,textarea,.trace,[contenteditable]'))return
    const p=e.touches[0]
    start={x:p.clientX,y:p.clientY,top:window.scrollY<=1,time:e.timeStamp}
  },{passive:true})
@@ -738,9 +766,8 @@ function topographic(land,k,mode){
  const ground=base+(base&&land.dates.water?img('shade','hills')+img('water','seaTint'):'')+img('detail','roofs')
  const group=body=>`<g transform="scale(${k})">${body}</g>`
  if(mode==='outside')return base?group(ground+'<rect x="-2000" y="-2000" width="4000" height="4000" fill="var(--water)"/>'):''
- const names=chartFrame.width>=2000?img('names','place'):''
- if(mode==='all')return group(ground+names)
- return group(`<defs><clipPath id="shoreClip">${mapLand.replaceAll('<path ','<path clip-rule="evenodd" ')}</clipPath></defs><g clip-path="url(#shoreClip)">${ground}</g>${names}`)
+ if(mode==='all')return group(ground)
+ return group(`<defs><clipPath id="shoreClip">${mapLand.replaceAll('<path ','<path clip-rule="evenodd" ')}</clipPath></defs><g clip-path="url(#shoreClip)">${ground}</g>`)
 }
 
 let wideCache
@@ -870,7 +897,7 @@ function drawCockpit(){
         ${land?topographic(land,k,overview?'all':'local'):''}
        </g>
        <g id="mapTrack"></g><g id="mapDepthLabels"></g>
-       <g id="mapFeatures"></g><g id="mapMoving"></g>
+       <g id="mapNames"></g><g id="mapFeatures"></g><g id="mapMoving"></g>
        </g><g id="mapScale"><path d="M${w-20-scale*k} 85v6h${scale*k}v-6" fill="none" stroke="var(--ink)"/><text x="${w-20-scale*k}" y="81" fill="var(--ink)" font-size="12">${scale} m</text></g></svg>`
      if(water){
        const ground=$('coastGround')
@@ -904,7 +931,8 @@ function drawCockpit(){
      labels.innerHTML=mapSoundings(m,k,rotation,w,h,boatX,boatY)
      labels.dataset.key=labelKey
    }
-   $('mapMoving').innerHTML=trafficLayer(targets,k,rotation,boatX,boatY,w,h)+
+   $('mapNames').innerHTML=vectorNames(land,m,w,h,boatX,boatY,overview)
+   $('mapMoving').innerHTML=waypointLine(boatX,boatY,k,rotation,1e8)+chartMarks(boatX,boatY)+trafficLayer(targets,k,rotation,boatX,boatY,w,h)+
      `<g transform="translate(${boatX} ${boatY})"><circle r="26" fill="#39dcff22" stroke="#6cf2ff88"/>
      ${mapPrediction(r,rotation,k,boatX+w*.59,boatY+h*.5,w,h)}
      ${mapVessel(course,rotation)}</g>`
@@ -1048,4 +1076,91 @@ function zoneInfo(){
    Number.isFinite(s.shore)?tr('Mapped shore ≈ ','Kartlagt land ≈ ')+s.shore+' m':'',
    limit?.source||'',
    tr('Indicative only. Check signs and regulations. Unknown does not imply unrestricted speed.','Veiledende. Kontroller skilt og forskrifter. Ukjent betyr ikke fri fart.')].filter(Boolean).join('\n')
+}
+
+const xmlLabel=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let nameCache={}
+function vectorNames(land,m,w,h,bx,by,overview){
+ if(!land?.dates.names)return ''
+ const id=land.key+'?v='+land.dates.names
+ if(nameCache.id!==id||nameCache.retry<Date.now()){
+   const cache=nameCache={id}
+   if(demo)cache.rows=data.places
+   else fetch(api+'land/'+encodeURIComponent(land.key)+'/names?v='+land.dates.names)
+    .then(r=>{if(!r.ok)throw Error();return r.json()})
+    .then(rows=>{cache.rows=rows;if(mapPage&&nameCache===cache)drawCockpit()})
+    .catch(()=>{cache.retry=Date.now()+30000})
+ }
+ if(!nameCache.rows)return ''
+ const pix=(x,y)=>chartFrame.pixels(x-m.x,y-m.y)
+ const boxes=[[bx,by,45,32]]
+ if(!overview){
+   for(const [x,y] of [...(m.layers?.rocks||[]),...(m.layers?.shoals||[])])boxes.push([...pix(x,y),10,10])
+   for(const el of $('mapDepthLabels').querySelectorAll('text'))boxes.push([+el.getAttribute('x'),+el.getAttribute('y'),15,8])
+ }
+ for(const [x,y] of data.marks||[]){const [u,v]=chartFrame.pixels(x,y);boxes.push([bx+u,by+v,12,15])}
+ let html=''
+ for(const [name,e,s,rank] of nameCache.rows){
+   if(rank===1&&chartFrame.width>1800||rank===2&&chartFrame.width>5500)continue
+   const [x,y]=pix(e,s),size=rank+10,half=name.length*size*.32+5
+   if(x-half<-.59*w||x+half>.41*w||Math.abs(y)>h/2-15)continue
+   for(const dy of [0,-17,17]){
+    if(boxes.some(([u,v,a,b])=>Math.abs(u-x)<half+a&&Math.abs(v-y-dy)<10+b))continue
+    boxes.push([x,y+dy,half+4,12])
+    html+='<text x="'+x+'" y="'+(y+dy)+'" font-size="'+size+'" font-weight="'+(rank===3?700:550)+'">'+xmlLabel(name)+'</text>'
+    break
+   }
+ }
+ return '<g class="ssrLabels" text-anchor="middle" dominant-baseline="central">'+html+'</g>'
+}
+function waypointLine(x,y,k,angle,limit){
+ if(!data?.waypoint)return ''
+ const [east,south]=data.waypoint,d=Math.hypot(east,south)
+ if(!(d>0))return ''
+ const a=Math.atan2(south,east)-angle*Math.PI/180,r=Math.min(limit,k*d)
+ const u=x+r*Math.cos(a),v=y+r*Math.sin(a)
+ return '<g stroke="var(--violet)" stroke-width="2.5" fill="none"><path stroke-dasharray="7 5" d="M'+x+' '+y+'L'+u+' '+v+'"/>'+(k*d<=limit?'<path fill="var(--inner)" d="M'+u+' '+(v-7)+'l7 7-7 7-7-7Z"/><text x="'+(u+11)+'" y="'+(v-8)+'" stroke="var(--inner)" paint-order="stroke" font-size="12" fill="var(--violet)">WPT</text>':(limit===126?'<text x="'+(x+103*Math.cos(a))+'" y="'+(y+103*Math.sin(a))+'" font-size="10" stroke="var(--inner)" paint-order="stroke" fill="var(--violet)">WPT</text>':''))+'</g>'
+}
+function chartMarks(bx,by){
+ return (data.marks||[]).map(([x,y],i)=>{
+  const [u,v]=chartFrame.pixels(x,y)
+  let fan=''
+  if(demo&&i===0){
+   for(const [a,color] of [[-42,'#ed536b'],[-14,'#fff'],[14,'#00b984']]){
+    fan+='<path transform="rotate('+(a-chartFrame.angle)+')" d="M0 0L0 -95 A95 95 0 0 1 44.6 -83.9Z" fill="'+color+'" fill-opacity=".22" stroke="'+color+'"/>'
+   }
+   fan+='<text y="23" font-size="11" text-anchor="middle" stroke="var(--inner)" stroke-width="3" paint-order="stroke" fill="var(--ink)">DEMO</text>'
+  }
+  return '<g transform="translate('+(bx+u)+' '+(by+v)+')">'+fan+'<path d="M0 -10L7 2H-7Z M0 2V9M-6 9H6" stroke="#11263b" stroke-width="2" fill="#fdd348"><title>AIS AtoN</title></path></g>'
+ }).join('')
+}
+function miniBuddy(){
+ const r=demo?demoRadar:data?.radar
+ const boats=(r?.boats||[]).filter(b=>Number.isFinite(b.distance)&&Number.isFinite(b.bearing))
+ const focus=boats.find(b=>b.id===chosenBuddy)||boats[0]
+ const ref=headingUp?(r?.heading??r?.course??0):0
+ const scale=Math.max(100,...boats.map(b=>Math.ceil(b.distance/100)*100))
+ let out='<g transform="translate(150 141) scale(.88)" fill="var(--ink)"><circle r="72" fill="var(--blue)" opacity=".055"/><g fill="none" stroke="var(--muted)" stroke-width=".7" opacity=".46"><circle r="72"/><circle r="48"/><circle r="24"/><path d="M0 -72V72M-72 0H72"/></g>'
+ for(const b of boats){
+   const a=(b.bearing-ref)*Math.PI/180,x=Math.sin(a)*64*b.distance/scale,y=-Math.cos(a)*64*b.distance/scale
+   out+='<path d="M0 0L'+x+' '+y+'" stroke="var(--blue)" stroke-dasharray="2 3"/><g transform="translate('+x+' '+y+') rotate('+((b.course??ref)-ref)+')" fill="var(--blue)">'+(Number.isFinite(b.course)?'<path d="M0 -8L5 6L0 4L-5 6Z"/>':'<circle r="4"/>')+(b===focus?'<circle r="10" fill="none" stroke="var(--blue)"/>':'')+'</g>'
+ }
+ const title=focus?xmlLabel((focus.name||'Buddy').slice(0,9))+' · '+fmt(focus.distance,0)+' m':'Buddy · —'
+ return out+'<path transform="rotate('+((r?.heading??r?.course??0)-ref)+')" d="M0 -9L6 7L0 4L-6 7Z"/><text y="-77" font-size="11" font-weight="700">'+title+'</text><text y="84" font-size="10" fill="var(--muted)">'+(!headingUp?'N':r?.heading!=null?'HDG':r?.course!=null?'COG':'N')+' ↑ · '+scale+' m</text></g>'
+}
+function initChartMenu(){
+ const button=$('chartMenu'),tools=button.parentElement
+ let timer
+ function expand(open){
+   clearTimeout(timer)
+   tools.classList.toggle('folded',!open)
+   button.setAttribute('aria-expanded',String(open))
+   button.textContent=open?'×':'☰'
+   if(open)timer=setTimeout(()=>expand(false),5500)
+ }
+ button.onclick=()=>expand(tools.classList.contains('folded'))
+ tools.addEventListener('click',e=>{if(!button.contains(e.target))expand(true)})
+ tools.addEventListener('keydown',e=>{if(e.key==='Escape'){expand(false);button.focus()}else expand(true)})
+ tools.addEventListener('pointermove',()=>{if(!tools.classList.contains('folded')){clearTimeout(timer);timer=setTimeout(()=>expand(false),5500)}})
+ expand(false)
 }
